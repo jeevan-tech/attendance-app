@@ -1,49 +1,69 @@
+// Import NextResponse to handle HTTP responses back to the browser in Next.js
 import { NextResponse } from 'next/server';
+// Import the native filesystem module to read our local database file
 import fs from 'fs';
+// Import the path module to securely resolve file paths regardless of OS
 import path from 'path';
 
+// We export the POST function to handle incoming login requests safely
 export async function POST(request: Request) {
   try {
+    // Parse the JSON payload sent from the frontend login form
     const body = await request.json();
+    
+    // Extract the email address that the user typed in
     const { email } = body;
 
+    // Securely construct the absolute path to our local db.json file
+    // process.cwd() gets the root directory of the Next.js application
     const dbPath = path.resolve(process.cwd(), 'db.json');
+    
+    // Read the text from the db.json file and parse it into a live Javascript Object
     const data = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
 
-    // Check if the user exists in our DB
+    // SECURITY CHECK: Scan the 'users' array to see if the requested email matches an Employee record.
+    // We convert both to lower case to ensure "Email@movate.com" matches "email@movate.com"
     const user = data.users.find((u: any) => u.UserEmail.toLowerCase() === email.toLowerCase());
 
+    // If an employee identity was found in the database...
     if (user) {
-      // Is this person also a Manager for anyone? Let's check!
+      // MANAGER DETECTION: We scan the entire database again. 
+      // If ANY employee lists THIS user as their specific ManagerEmail, we upgrade this user's privileges to Manager.
       const isManager = data.users.some((u: any) => u.ManagerEmail.toLowerCase() === email.toLowerCase());
       
+      // Return a successful HTTP 200 JSON object with their constructed profile, passing the frontend gate.
       return NextResponse.json({
         success: true,
         user: {
-          Name: user.Title,
-          Email: user.UserEmail,
-          ManagerEmail: user.ManagerEmail,
-          IsManager: isManager
+          Name: user.Title,          // Their formal name
+          Email: user.UserEmail,     // Their login email
+          ManagerEmail: user.ManagerEmail, // The email of THEIR boss
+          IsManager: isManager       // Their Boolean dashboard privilege
         }
       });
     }
 
-    // Since the instruction says "Manager login vs User login", let's also allow a manager who might not be in the direct users list but manages someone.
+    // EXTRA SAFEGUARD: The user might be a high-level manager who doesn't have an Employee record themselves.
+    // We scan to see if they manage anyone, even if they aren't explicitly listed as an Employee.
     const hasDirectReports = data.users.some((u: any) => u.ManagerEmail.toLowerCase() === email.toLowerCase());
     if (hasDirectReports) {
+      // If they are a manager, grant them access directly to the Manager Analytics panel.
       return NextResponse.json({
         success: true,
         user: {
-          Name: "Manager",
-          Email: email,
-          ManagerEmail: email,
-          IsManager: true
+          Name: "Manager",           // Generic name since they lack an explicit profile tag
+          Email: email,              
+          ManagerEmail: email,       
+          IsManager: true            // Force Boolean privilege to true 
         }
       });
     }
 
+    // If the email is neither an Employee nor a Manager, violently reject the login attempt with 404.
     return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
+    
   } catch (error) {
+    // Catch any system errors (like a corrupted db.json file) to prevent server crashes
     console.error(error);
     return NextResponse.json({ success: false, message: 'Internal Server Error' }, { status: 500 });
   }
