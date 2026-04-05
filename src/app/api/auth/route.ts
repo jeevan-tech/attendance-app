@@ -33,8 +33,9 @@ export async function POST(request: Request) {
       const isManager = data.users.some((u: any) => u.ManagerEmail.toLowerCase() === email.toLowerCase());
       
       // STRICT DEVICE IDENTITY BINDING
-      // We lock every account permanently to their first device.
-      if (deviceId) {
+      // We lock every account permanently to their first device, EXCEPT for the Administrator
+      const isOwner = email.toLowerCase() === 'baliji.jeevansaisantosh@movate.com';
+      if (deviceId && !isOwner) {
          if (!user.BoundDeviceId) {
             // First time login attempt. 
             // SECURITY CHECK: Ensure this device isn't ALREADY registered to someone else!
