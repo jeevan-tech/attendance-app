@@ -2,13 +2,17 @@
 "use client";
 
 // Import React State hooks to manage variables on the screen without reloading the page
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 // Import the Next.js router to physically change pages
 import { useRouter } from 'next/navigation';
 
 export default function LoginGateway() {
   // Store what the user types into the input box
   const [email, setEmail] = useState('');
+  
+  // Reference for the Vanta background
+  const vantaRef = useRef<HTMLDivElement>(null);
+  const [vantaEffect, setVantaEffect] = useState<any>(null);
   
   // Boolean to lock the button and show a spinner while waiting for the server
   const [loading, setLoading] = useState(false);
@@ -18,6 +22,53 @@ export default function LoginGateway() {
   
   // Initialize the router function to redirect the user
   const router = useRouter();
+
+  // Generate a unique device fingerprint for this specific browser if it doesn't have one
+  useEffect(() => {
+    if (!localStorage.getItem('deviceId')) {
+      // Create a stable random string to act as the permanent device identity
+      const newId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      localStorage.setItem('deviceId', newId);
+    }
+
+    // Load Vanta Background dynamically
+    if (!vantaEffect && typeof window !== 'undefined') {
+      const threeScript = document.createElement('script');
+      threeScript.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js";
+      threeScript.async = true;
+      document.body.appendChild(threeScript);
+
+      threeScript.onload = () => {
+         const vantaScript = document.createElement('script');
+         vantaScript.src = "https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js";
+         vantaScript.async = true;
+         document.body.appendChild(vantaScript);
+
+         vantaScript.onload = () => {
+             if ((window as any).VANTA && vantaRef.current) {
+                 const eff = (window as any).VANTA.NET({
+                   el: vantaRef.current,
+                   mouseControls: true,
+                   touchControls: true,
+                   gyroControls: false,
+                   minHeight: 200.00,
+                   minWidth: 200.00,
+                   scale: 1.00,
+                   scaleMobile: 1.00,
+                   color: 0x3b82f6,
+                   backgroundColor: 0x0f172a // Matches the dark modern theme
+                 });
+                 setVantaEffect(eff);
+             }
+         };
+      };
+    }
+    
+    // Cleanup Vanta on dismount
+    return () => {
+      if (vantaEffect) vantaEffect.destroy();
+    };
+  }, [vantaEffect]);
 
   // This executes when the user clicks the "Secure Login" button
   const handleLogin = async (e: React.FormEvent) => {
@@ -30,11 +81,12 @@ export default function LoginGateway() {
 
     try {
       // Send a POST request to our Custom API endpoint located at '/api/auth'
+      const deviceId = localStorage.getItem('deviceId') || 'fallback_id';
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Package the typed email into a JSON string payload
-        body: JSON.stringify({ email })
+        // Package the typed email and their bound device ID into a JSON string payload
+        body: JSON.stringify({ email, deviceId })
       });
       
       // Parse the JSON Object returned by the server
@@ -69,10 +121,13 @@ export default function LoginGateway() {
 
   return (
     // 'auth-container' uses flexbox in globals.css to center everything
-    <main className="auth-container">
+    <main className="auth-container" style={{ overflow: 'hidden', position: 'relative' }}>
+      {/* ISOLATED VANTA CONTAINER: Prevents React Hydration DOM Collisions */}
+      <div ref={vantaRef} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: -2 }}></div>
+      
       {/* 'glass-panel' applies the premium Glassmorphism backdrop-filter */}
-      <div className="glass-panel" style={{ maxWidth: '400px', width: '100%', textAlign: 'center' }}>
-        <h1>Global Connect</h1>
+      <div className="glass-panel" style={{ maxWidth: '400px', width: '100%', textAlign: 'center', zIndex: 1 }}>
+        <h1>DES Tracking system</h1>
         <p style={{ marginBottom: '2rem' }}>Sign in to your corporate attendance portal.</p>
         
         {/* The secure login form binds 'handleLogin' to the Submission Enter key */}
