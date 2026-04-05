@@ -11,9 +11,26 @@ export default function Dashboard() {
   const [error, setError] = useState(''); // Red error text
   const [message, setMessage] = useState(''); // Green success text
   
+  // Shift Management States
+  const [showShiftForm, setShowShiftForm] = useState(false);
+  const [requestedShift, setRequestedShift] = useState('Morning Shift');
+  const [shiftComments, setShiftComments] = useState('');
+
   // HTML5 Reference to physically stream the computer's camera directly into the webpage
   const videoRef = useRef<HTMLVideoElement>(null);
   const router = useRouter();
+
+  const fetchProfile = async (email: string) => {
+    try {
+      const res = await fetch(`/api/users?email=${encodeURIComponent(email)}`);
+      const data = await res.json();
+      if (data.success) {
+        setUser((prev: any) => ({ ...prev, Shift: data.user.Shift, ShiftChangeRequest: data.user.ShiftChangeRequest, ProjectName: data.user.ProjectName }));
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   // useEffect runs immediately when the page loads
   useEffect(() => {
@@ -34,6 +51,7 @@ export default function Dashboard() {
     
     // 3. Save the valid user to state and fire off our core loading functions
     setUser(parsed);
+    fetchProfile(parsed.Email);
     fetchState(parsed.Email);
     fetchIp();
     startCamera();
@@ -192,6 +210,33 @@ export default function Dashboard() {
     }
   };
 
+  const handleShiftRequest = async () => {
+    setError('');
+    setMessage('');
+    try {
+      const res = await fetch('/api/users', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: user.Email,
+          type: 'REQUEST_SHIFT_CHANGE',
+          payload: { RequestedShift: requestedShift, Comments: shiftComments }
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMessage('Shift change request submitted successfully!');
+        setUser((prev: any) => ({ ...prev, Shift: data.user.Shift, ShiftChangeRequest: data.user.ShiftChangeRequest, ProjectName: data.user.ProjectName })); // update local state with new request
+        setShowShiftForm(false);
+        setShiftComments('');
+      } else {
+        setError(data.message || 'Failed to submit request');
+      }
+    } catch {
+      setError('Network error submitting request');
+    }
+  };
+
   // Simply clear LocalStorage tokens and redirect
   const logout = () => {
     localStorage.removeItem('currentUser');
@@ -207,7 +252,7 @@ export default function Dashboard() {
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
         <div>
           <h2 style={{ marginBottom: 0 }}>Welcome, {user.Name}</h2>
-          <p>Global Connect Attendance Portal</p>
+          <p>DES Tracking System Attendance Portal</p>
         </div>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
            {/* If they happen to ALSO be a Manager, render a special button allowing them to swap interfaces */}
@@ -231,6 +276,57 @@ export default function Dashboard() {
             <p><strong>Detected IP:</strong> {ipInfo?.ip || 'Loading...'}</p>
             {/* Ternary condition checks isOffice boolean -> Corporate Network otherwise External WFH */}
             <p><strong>Network Status:</strong> {ipInfo ? (ipInfo.isOffice ? '🏢 Corporate Network' : '🏠 External Network') : '...'}</p>
+            <p style={{ marginTop: '0.5rem' }}><strong>Project:</strong> {user.ProjectName || 'Loading...'}</p>
+            <p><strong>Current Shift:</strong> {user.Shift || 'Loading...'}</p>
+          </div>
+
+          {/* Shift Request Module */}
+          <div style={{ padding: '1rem', background: 'rgba(255,255,255,0.05)', borderRadius: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+               <h4 style={{ margin: 0 }}>Shift Status</h4>
+               {!user.ShiftChangeRequest && (
+                 <button onClick={() => setShowShiftForm(!showShiftForm)} className="glass-btn" style={{ padding: '0.3rem 0.8rem', fontSize: '0.8rem' }}>
+                    Request Change
+                 </button>
+               )}
+            </div>
+            
+            {user.ShiftChangeRequest && (
+               <div style={{ marginTop: '1rem', padding: '0.8rem', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
+                  <p style={{ fontSize: '0.9rem', marginBottom: '0.3rem' }}><strong>Requested:</strong> {user.ShiftChangeRequest.RequestedShift}</p>
+                  {user.ShiftChangeRequest.Comments && <p style={{ fontSize: '0.8rem', fontStyle: 'italic', opacity: 0.8 }}>"{user.ShiftChangeRequest.Comments}"</p>}
+                  <p style={{ fontSize: '0.8rem', marginTop: '0.5rem', color: user.ShiftChangeRequest.Status === 'Pending' ? 'orange' : user.ShiftChangeRequest.Status === 'Approved' ? 'var(--success-color)' : 'var(--danger-color)' }}>
+                     Status: {user.ShiftChangeRequest.Status}
+                  </p>
+               </div>
+            )}
+
+            {showShiftForm && !user.ShiftChangeRequest && (
+               <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <select 
+                    className="glass-input" 
+                    value={requestedShift} 
+                    onChange={e => setRequestedShift(e.target.value)}
+                    style={{ padding: '0.5rem' }}
+                  >
+                     <option value="Morning Shift">Morning Shift (8 hours)</option>
+                     <option value="Afternoon Shift">Afternoon Shift (8 hours)</option>
+                     <option value="Night Shift">Night Shift (8 hours)</option>
+                     <option value="General Shift">General Shift (8 hours)</option>
+                  </select>
+                  <textarea 
+                    className="glass-input" 
+                    placeholder="Reason for change..." 
+                    value={shiftComments}
+                    onChange={e => setShiftComments(e.target.value)}
+                    style={{ padding: '0.5rem', minHeight: '60px' }}
+                  />
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                     <button onClick={handleShiftRequest} className="glass-btn success" style={{ flex: 1, padding: '0.5rem', fontSize: '0.9rem' }}>Submit</button>
+                     <button onClick={() => setShowShiftForm(false)} className="glass-btn danger" style={{ flex: 1, padding: '0.5rem', fontSize: '0.9rem' }}>Cancel</button>
+                  </div>
+               </div>
+            )}
           </div>
         </div>
 

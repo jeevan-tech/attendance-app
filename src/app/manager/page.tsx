@@ -12,6 +12,7 @@ export default function ManagerDashboard() {
   // --- STATE DECLARATIONS ---
   const [user, setUser] = useState<any>(null); // Authenticated Manager's profile
   const [logs, setLogs] = useState<any[]>([]); // The raw array of their direct team's database entries
+  const [teamMembers, setTeamMembers] = useState<any[]>([]); // Array of all users under this manager
   const [loading, setLoading] = useState(true); // Loading lock to prevent screen tearing
   
   // Advanced Date Filtering States
@@ -49,11 +50,13 @@ export default function ManagerDashboard() {
   // Performs a GET request to /api/logs with the Manager variable appended onto the URL parameters
   const fetchData = async (managerEmail: string) => {
     try {
-      const res = await fetch(`/api/logs?managerEmail=${encodeURIComponent(managerEmail)}`);
-      const data = await res.json();
-      if (data.success) {
-        setLogs(data.logs);
-      }
+      const resLogs = await fetch(`/api/logs?managerEmail=${encodeURIComponent(managerEmail)}`);
+      const dataLogs = await resLogs.json();
+      if (dataLogs.success) setLogs(dataLogs.logs);
+
+      const resUsers = await fetch(`/api/users?managerEmail=${encodeURIComponent(managerEmail)}`);
+      const dataUsers = await resUsers.json();
+      if (dataUsers.success) setTeamMembers(dataUsers.users);
     } finally {
       // Regardless of failure or success, unlock the screen
       setLoading(false);
@@ -130,16 +133,21 @@ export default function ManagerDashboard() {
   // --- BINARY DATA EXTRACTION (EXCEL EXPORTER) ---
   const exportExcel = () => {
     // Re-map the raw computer database objects into human readable English columns
-    const sheetData = currentLogs.map(log => ({
-      "Employee Name": log.EmployeeName,
-      "Email": log.UserEmail,
-      "Check In": new Date(log.CheckInTime).toLocaleString(),
-      "Check Out": log.CheckOutTime ? new Date(log.CheckOutTime).toLocaleString() : 'Active',
-      "Network/Location": log.LocationStatus,
-      "IP Address": log.IPAddress,
-      "Valid Shift (>4hrs)": log.ValidShift ? "Yes" : "No",
-      "Manager Comment": log.ManagerComment
-    }));
+    const sheetData = currentLogs.map(log => {
+      const u = teamMembers.find(m => m.UserEmail === log.UserEmail);
+      return {
+        "Employee Name": log.EmployeeName,
+        "Email": log.UserEmail,
+        "Project": u?.ProjectName || 'Unknown',
+        "Shift": u?.Shift || 'Unknown',
+        "Check In": new Date(log.CheckInTime).toLocaleString(),
+        "Check Out": log.CheckOutTime ? new Date(log.CheckOutTime).toLocaleString() : 'Active',
+        "Network/Location": log.LocationStatus,
+        "IP Address": log.IPAddress,
+        "Valid Shift (>4hrs)": log.ValidShift ? "Yes" : "No",
+        "Manager Comment": log.ManagerComment
+      };
+    });
 
     // Convert the JavaScript array into an Excel Worksheet format
     const worksheet = xlsx.utils.json_to_sheet(sheetData);
@@ -178,6 +186,22 @@ export default function ManagerDashboard() {
      }
   };
 
+  const handleShiftAction = async (email: string, actionType: 'APPROVE_SHIFT_CHANGE' | 'REJECT_SHIFT_CHANGE') => {
+     try {
+        const res = await fetch('/api/users', {
+           method: 'PUT',
+           headers: { 'Content-Type': 'application/json' },
+           body: JSON.stringify({ email, type: actionType, payload: {} })
+        });
+        const data = await res.json();
+        if (data.success) {
+           setTeamMembers(teamMembers.map(u => u.UserEmail === email ? data.user : u));
+        }
+     } catch (e) {
+        alert('Failed to process request');
+     }
+  };
+
   const logout = () => {
     localStorage.removeItem('currentUser');
     router.push('/');
@@ -192,7 +216,7 @@ export default function ManagerDashboard() {
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
         <div>
           <h2 style={{ marginBottom: 0 }}>Manager Interface</h2>
-          <p>Global Connect Analytics</p>
+          <p>DES Tracking System Analytics</p>
         </div>
         <div style={{ display: 'flex', gap: '1rem' }}>
            <button onClick={() => router.push('/dashboard')} className="glass-btn">Switch to Check-In</button>
@@ -279,8 +303,16 @@ export default function ManagerDashboard() {
              {currentLogs.map(log => (
                <div key={log.id} style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', borderLeft: log.ValidShift ? '4px solid var(--success-color)' : '4px solid orange' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <p style={{ fontWeight: 600, color: 'white' }}>{log.EmployeeName}</p>
-                    <span style={{ fontSize: '0.8rem', background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.6rem', borderRadius: '12px' }}>
+                    <div>
+                      <p style={{ fontWeight: 600, color: 'white' }}>{log.EmployeeName}</p>
+                      <p style={{ fontSize: '0.8rem', opacity: 0.8, marginTop: '0.2rem' }}>
+                         {(() => {
+                           const u = teamMembers.find(m => m.UserEmail === log.UserEmail);
+                           return u ? `${u.ProjectName} | ${u.Shift}` : '';
+                         })()}
+                      </p>
+                    </div>
+                    <span style={{ fontSize: '0.8rem', background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.6rem', borderRadius: '12px', height: 'fit-content' }}>
                        {log.LocationStatus}
                     </span>
                   </div>
@@ -307,6 +339,33 @@ export default function ManagerDashboard() {
              ))}
              {currentLogs.length === 0 && <p style={{ textAlign: 'center', opacity: 0.5 }}>No logs found for this timeframe.</p>}
           </div>
+        </div>
+      </div>
+      
+      {/* SHIFT MANAGEMENT APPROVAL HUB */}
+      <div style={{ marginTop: '2rem' }}>
+        <h3>Shift Change Requests</h3>
+        <p style={{ opacity: 0.8, marginBottom: '1rem' }}>Pending reviews from your team</p>
+        <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1rem' }}>
+          {teamMembers.filter(u => u.ShiftChangeRequest?.Status === 'Pending').map(member => (
+             <div key={member.UserEmail} className="glass-panel" style={{ padding: '1.5rem', borderLeft: '4px solid #3b82f6' }}>
+                <h4 style={{ marginBottom: '0.5rem' }}>{member.Title}</h4>
+                <p style={{ fontSize: '0.9rem', marginBottom: '0.5rem' }}><strong>Current Shift:</strong> {member.Shift}</p>
+                <p style={{ fontSize: '0.9rem', color: 'var(--primary-hover)' }}><strong>Requested:</strong> {member.ShiftChangeRequest.RequestedShift}</p>
+                <div style={{ background: 'rgba(0,0,0,0.2)', padding: '0.8rem', borderRadius: '8px', margin: '1rem 0' }}>
+                   <p style={{ fontSize: '0.85rem', fontStyle: 'italic' }}>"{member.ShiftChangeRequest.Comments || 'No comments provided'}"</p>
+                </div>
+                <div style={{ display: 'flex', gap: '0.8rem' }}>
+                   <button onClick={() => handleShiftAction(member.UserEmail, 'APPROVE_SHIFT_CHANGE')} className="glass-btn success" style={{ flex: 1, padding: '0.6rem', fontSize: '0.9rem' }}>Approve</button>
+                   <button onClick={() => handleShiftAction(member.UserEmail, 'REJECT_SHIFT_CHANGE')} className="glass-btn danger" style={{ flex: 1, padding: '0.6rem', fontSize: '0.9rem' }}>Reject</button>
+                </div>
+             </div>
+          ))}
+          {teamMembers.filter(u => u.ShiftChangeRequest?.Status === 'Pending').length === 0 && (
+             <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center', opacity: 0.6, gridColumn: '1 / -1' }}>
+                🎉 No pending shift change requests.
+             </div>
+          )}
         </div>
       </div>
       

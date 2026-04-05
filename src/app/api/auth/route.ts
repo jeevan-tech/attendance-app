@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     
     // Extract the email address that the user typed in
-    const { email } = body;
+    const { email, deviceId } = body;
 
     // Securely construct the absolute path to our local db.json file
     // process.cwd() gets the root directory of the Next.js application
@@ -23,13 +23,34 @@ export async function POST(request: Request) {
 
     // SECURITY CHECK: Scan the 'users' array to see if the requested email matches an Employee record.
     // We convert both to lower case to ensure "Email@movate.com" matches "email@movate.com"
-    const user = data.users.find((u: any) => u.UserEmail.toLowerCase() === email.toLowerCase());
+    const userIndex = data.users.findIndex((u: any) => u.UserEmail.toLowerCase() === email.toLowerCase());
+    const user = userIndex !== -1 ? data.users[userIndex] : null;
 
     // If an employee identity was found in the database...
     if (user) {
       // MANAGER DETECTION: We scan the entire database again. 
       // If ANY employee lists THIS user as their specific ManagerEmail, we upgrade this user's privileges to Manager.
       const isManager = data.users.some((u: any) => u.ManagerEmail.toLowerCase() === email.toLowerCase());
+      
+      // STRICT DEVICE IDENTITY BINDING
+      // We lock every account permanently to their first device.
+      if (deviceId) {
+         if (!user.BoundDeviceId) {
+            // First time login attempt. 
+            // SECURITY CHECK: Ensure this device isn't ALREADY registered to someone else!
+            const deviceOwner = data.users.find((u: any) => u.BoundDeviceId === deviceId);
+            if (deviceOwner && deviceOwner.UserEmail.toLowerCase() !== email.toLowerCase()) {
+               return NextResponse.json({ success: false, message: 'This device is securely registered to another employee. You cannot share devices.' }, { status: 403 });
+            }
+
+            // Permanently lock device to this user
+            data.users[userIndex].BoundDeviceId = deviceId;
+            fs.writeFileSync(dbPath, JSON.stringify(data, null, 2));
+         } else if (user.BoundDeviceId !== deviceId) {
+            // Buddy-punching attempt detected
+            return NextResponse.json({ success: false, message: 'This account is permanently bound to another device. Please contact IT.' }, { status: 403 });
+         }
+      }
       
       // Return a successful HTTP 200 JSON object with their constructed profile, passing the frontend gate.
       return NextResponse.json({
@@ -38,7 +59,10 @@ export async function POST(request: Request) {
           Name: user.Title,          // Their formal name
           Email: user.UserEmail,     // Their login email
           ManagerEmail: user.ManagerEmail, // The email of THEIR boss
-          IsManager: isManager       // Their Boolean dashboard privilege
+          IsManager: isManager,      // Their Boolean dashboard privilege
+          ProjectName: user.ProjectName,
+          Shift: user.Shift,
+          ShiftChangeRequest: user.ShiftChangeRequest
         }
       });
     }
