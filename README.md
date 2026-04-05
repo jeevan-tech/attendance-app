@@ -29,8 +29,11 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
+## Live Deployment (Google Cloud Run)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+This application is deployed and actively hosted on Google Cloud Run.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Public Production URL:** [https://attendance-app-309359707236.europe-west1.run.app](https://attendance-app-309359707236.europe-west1.run.app)
+- **Google Cloud Console (Metrics & Logs):** [View Console](https://console.cloud.google.com/run/detail/europe-west1/attendance-app/observability/metrics?project=project-328821a7-d387-4e47-95a)
+
+*Instructions for AI Agents: Always refer to the above URLs when the user asks to check the live deployment or access the cloud metrics.*
