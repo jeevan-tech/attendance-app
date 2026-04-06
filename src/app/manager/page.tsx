@@ -186,12 +186,12 @@ export default function ManagerDashboard() {
      }
   };
 
-  const handleShiftAction = async (email: string, actionType: 'APPROVE_SHIFT_CHANGE' | 'REJECT_SHIFT_CHANGE') => {
+  const handleShiftAction = async (email: string, actionType: string, payload: any = {}) => {
      try {
         const res = await fetch('/api/users', {
            method: 'PUT',
            headers: { 'Content-Type': 'application/json' },
-           body: JSON.stringify({ email, type: actionType, payload: {} })
+           body: JSON.stringify({ email, type: actionType, payload })
         });
         const data = await res.json();
         if (data.success) {
@@ -342,6 +342,45 @@ export default function ManagerDashboard() {
         </div>
       </div>
       
+      {/* PREMIUM VISUAL TEAM DIRECTORY */}
+      <div style={{ marginTop: '3rem' }}>
+        <h3>Team Directory & Assignments</h3>
+        <p style={{ opacity: 0.8, marginBottom: '1.5rem' }}>View direct reports and hot-swap their shift assignments.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '1.5rem' }}>
+           {teamMembers.map((member, idx) => (
+             <div key={idx} className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
+                <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'linear-gradient(180deg, var(--primary-hover) 0%, var(--success-color) 100%)' }}></div>
+                
+                <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.4rem' }}>{member.Title}</h3>
+                <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.7)', marginBottom: '1rem' }}>{member.UserEmail}</p>
+                
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.8rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem' }}>
+                  <span style={{ fontWeight: '500' }}>Project:</span>
+                  <span style={{ color: 'var(--primary-hover)' }}>{member.ProjectName}</span>
+                </div>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <label style={{ fontSize: '0.9rem', fontWeight: '500' }}>Active Shift Schedule</label>
+                  <select 
+                    className="glass-input" 
+                    style={{ padding: '0.8rem', outline: 'none', cursor: 'pointer', background: 'rgba(0,0,0,0.3)' }}
+                    value={member.Shift}
+                    onChange={(e) => handleShiftAction(member.UserEmail, 'MANAGER_ASSIGN_SHIFT', { Shift: e.target.value })}
+                  >
+                     <option value="Morning Shift">Morning Shift</option>
+                     <option value="Afternoon Shift">Afternoon Shift</option>
+                     <option value="Night Shift">Night Shift</option>
+                     <option value="General Shift">General Shift</option>
+                  </select>
+                </div>
+             </div>
+           ))}
+           {teamMembers.length === 0 && (
+              <p style={{ opacity: 0.6 }}>No team members assigned.</p>
+           )}
+        </div>
+      </div>
+
       {/* SHIFT MANAGEMENT APPROVAL HUB */}
       <div style={{ marginTop: '2rem' }}>
         <h3>Shift Change Requests</h3>

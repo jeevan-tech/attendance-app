@@ -23,14 +23,14 @@ export async function POST(request: Request) {
 
     // SECURITY CHECK: Scan the 'users' array to see if the requested email matches an Employee record.
     // We convert both to lower case to ensure "Email@movate.com" matches "email@movate.com"
-    const userIndex = data.users.findIndex((u: any) => u.UserEmail.toLowerCase() === email.toLowerCase());
+    const userIndex = data.users.findIndex((u: any) => u.UserEmail?.toLowerCase() === email?.toLowerCase());
     const user = userIndex !== -1 ? data.users[userIndex] : null;
 
     // If an employee identity was found in the database...
     if (user) {
       // MANAGER DETECTION: We scan the entire database again. 
       // If ANY employee lists THIS user as their specific ManagerEmail, we upgrade this user's privileges to Manager.
-      const isManager = data.users.some((u: any) => u.ManagerEmail.toLowerCase() === email.toLowerCase());
+      const isManager = data.users.some((u: any) => u.ManagerEmail?.toLowerCase() === email?.toLowerCase());
       
       // PASSWORD SECURITY BINDING
       // Validate that the provided password matches. If the user doesn't have a password yet, we block them and force them to sign up.
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 
     // EXTRA SAFEGUARD: The user might be a high-level manager who doesn't have an Employee record themselves.
     // They must sign up to establish a secure password before logging in.
-    const hasDirectReports = data.users.some((u: any) => u.ManagerEmail.toLowerCase() === email.toLowerCase());
+    const hasDirectReports = data.users.some((u: any) => u.ManagerEmail?.toLowerCase() === email?.toLowerCase());
     if (hasDirectReports) {
         return NextResponse.json({ success: false, message: 'Manager Profile detected without a secure password. Please Sign Up to register your password.' }, { status: 403 });
     }
