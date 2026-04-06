@@ -7,8 +7,9 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 
 export default function LoginGateway() {
-  // Store what the user types into the input box
+  // Store what the user types into the input boxes
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   
   // Reference for the Vanta background
   const vantaRef = useRef<HTMLDivElement>(null);
@@ -23,15 +24,8 @@ export default function LoginGateway() {
   // Initialize the router function to redirect the user
   const router = useRouter();
 
-  // Generate a unique device fingerprint for this specific browser if it doesn't have one
+  // Load Vanta Background dynamically on mount
   useEffect(() => {
-    if (!localStorage.getItem('deviceId')) {
-      // Create a stable random string to act as the permanent device identity
-      const newId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-      localStorage.setItem('deviceId', newId);
-    }
-
-    // Load Vanta Background dynamically
     if (!vantaEffect && typeof window !== 'undefined') {
       const threeScript = document.createElement('script');
       threeScript.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js";
@@ -81,12 +75,11 @@ export default function LoginGateway() {
 
     try {
       // Send a POST request to our Custom API endpoint located at '/api/auth'
-      const deviceId = localStorage.getItem('deviceId') || 'fallback_id';
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Package the typed email and their bound device ID into a JSON string payload
-        body: JSON.stringify({ email, deviceId })
+        // Package the typed email and password into a JSON string payload
+        body: JSON.stringify({ email, password })
       });
       
       // Parse the JSON Object returned by the server
@@ -143,6 +136,15 @@ export default function LoginGateway() {
             required
             autoComplete="email"
           />
+
+          <input 
+            type="password" 
+            placeholder="Secure Password" 
+            className="glass-input" 
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
           
           {/* If the 'error' string is not empty, dynamically render a red paragraph block */}
           {error && <p style={{ color: 'var(--danger-color)', fontSize: '0.9rem', textAlign: 'left' }}>{error}</p>}
@@ -152,6 +154,12 @@ export default function LoginGateway() {
             {loading ? 'Authenticating...' : 'Secure Login'}
           </button>
         </form>
+
+        <div style={{ marginTop: '1.5rem' }}>
+           <a href="/signup" style={{ color: 'white', textDecoration: 'underline', fontSize: '0.9rem' }}>
+               Don't have an account or need a password? Sign Up
+           </a>
+        </div>
       </div>
       
       {/* Absolute positioned background Orbs for Premium Lighting aesthetics */}

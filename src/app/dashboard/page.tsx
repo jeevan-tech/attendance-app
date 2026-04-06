@@ -7,6 +7,7 @@ export default function Dashboard() {
   const [user, setUser] = useState<any>(null); // Stores the logged-in user profile
   const [ipInfo, setIpInfo] = useState<{ip: string, isOffice: boolean} | null>(null); // Stores IP and network status
   const [activeLog, setActiveLog] = useState<any>(null); // Stores an active shift log if they haven't checked out
+  const [completedLog, setCompletedLog] = useState<any>(null); // Stores a completed shift log for today to prevent duplicate check-ins
   const [loading, setLoading] = useState(true); // Loading lock
   const [error, setError] = useState(''); // Red error text
   const [message, setMessage] = useState(''); // Green success text
@@ -71,10 +72,18 @@ export default function Dashboard() {
       const res = await fetch(`/api/logs?userEmail=${encodeURIComponent(email)}`);
       const data = await res.json();
       if (data.success && data.logs.length > 0) {
-        // We scan the returned array to see if ANY log exists today where 'CheckOutTime' is still null
+        // We isolate all logs that were generated specifically today
         const todayStr = new Date().toDateString();
-        const active = data.logs.find((l: any) => !l.CheckOutTime && new Date(l.CheckInTime).toDateString() === todayStr);
+        const logsToday = data.logs.filter((l: any) => new Date(l.CheckInTime).toDateString() === todayStr);
+        
+        // Scan for active or completed logs within today's array
+        const active = logsToday.find((l: any) => !l.CheckOutTime);
+        const completed = logsToday.find((l: any) => l.CheckOutTime);
+
         setActiveLog(active || null);
+        if (!active && completed) {
+           setCompletedLog(completed);
+        }
       }
     } catch {
        setError("Could not load previous logs.");
@@ -200,6 +209,7 @@ export default function Dashboard() {
         if (data.success) {
           // Kill the activeLog state mathematically reverting the UI back to Check-In mode for tomorrow
           setActiveLog(null); 
+          setCompletedLog(data.log); // Update to completed log to prevent duplicate checkins today
           setMessage("Successfully Checked Out. Have a great day!");
         } else {
           setError(data.message || "Failed to check out.");
@@ -335,7 +345,8 @@ export default function Dashboard() {
           
           {/* Using highly advanced React Ternary rendering:
               If activeLog exists -> render "Shift Underway" UI.
-              If activeLog is null -> render "Start Shift" UI.
+              If completedLog exists -> render "Shift Completed" UI.
+              If neither exists -> render "Start Shift" UI.
            */}
           {activeLog ? (
             <>
@@ -347,6 +358,14 @@ export default function Dashboard() {
               <button onClick={() => handleAction('CHECKOUT')} className="glass-btn danger" style={{ width: '100%', fontSize: '1.2rem', padding: '1.5rem' }}>
                 End Shift & Check Out
               </button>
+            </>
+          ) : completedLog ? (
+            <>
+              <div>
+                <h3 style={{ color: 'var(--primary-color)', fontSize: '2rem', marginBottom: '1rem' }}>Shift Completed</h3>
+                <p>You have successfully completed your shift for today. Have a great rest of your day!</p>
+                <p style={{ marginTop: '0.5rem' }}><strong>Completed at:</strong> {new Date(completedLog.CheckOutTime).toLocaleTimeString()}</p>
+              </div>
             </>
           ) : (
             <>
