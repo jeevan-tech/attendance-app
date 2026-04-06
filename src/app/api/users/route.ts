@@ -19,12 +19,12 @@ export async function GET(request: Request) {
   let users = db.users || [];
 
   if (managerEmail) {
-    users = users.filter((u: any) => u.ManagerEmail.toLowerCase() === managerEmail.toLowerCase());
+    users = users.filter((u: any) => u.ManagerEmail?.toLowerCase() === managerEmail?.toLowerCase());
     return NextResponse.json({ success: true, users });
   }
 
   if (email) {
-    const user = users.find((u: any) => u.UserEmail.toLowerCase() === email.toLowerCase());
+    const user = users.find((u: any) => u.UserEmail?.toLowerCase() === email?.toLowerCase());
     if (user) return NextResponse.json({ success: true, user });
     return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
   }
@@ -39,7 +39,7 @@ export async function PUT(request: Request) {
     const { email, type, payload } = body;
 
     const db = readDb();
-    const userIndex = db.users.findIndex((u: any) => u.UserEmail.toLowerCase() === email.toLowerCase());
+    const userIndex = db.users.findIndex((u: any) => u.UserEmail?.toLowerCase() === email?.toLowerCase());
 
     if (userIndex === -1) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
@@ -62,6 +62,9 @@ export async function PUT(request: Request) {
       }
     } else if (type === 'CLEAR_SHIFT_REQUEST') {
        db.users[userIndex].ShiftChangeRequest = null;
+    } else if (type === 'MANAGER_ASSIGN_SHIFT') {
+       // Direct override triggered directly from the Manager Directory Grid
+       db.users[userIndex].Shift = payload.Shift;
     }
 
     writeDb(db);

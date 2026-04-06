@@ -20,8 +20,8 @@ export async function POST(request: Request) {
     const db = readDb();
     if (!db.users) db.users = [];
 
-    // Check if the user already exists
-    const userIndex = db.users.findIndex((u: any) => u.UserEmail.toLowerCase() === email.toLowerCase());
+    // Check if the user already exists securely using Optional Chaining to prevent undefined crashes
+    const userIndex = db.users.findIndex((u: any) => u.UserEmail?.toLowerCase() === email?.toLowerCase());
 
     if (userIndex !== -1) {
        // Legacy User Flow: They exist, but let's check if they already have a password.
@@ -36,21 +36,10 @@ export async function POST(request: Request) {
        return NextResponse.json({ success: true, message: 'Legacy profile successfully secured with a new password.' });
     }
 
-    // New Employee Flow: Build a completely fresh Employee record
-    const newUser = {
-       Title: name,
-       UserEmail: email,
-       ManagerEmail: managerEmail || "Unassigned",
-       ProjectName: projectName || "Unassigned",
-       Shift: shift || "Morning Shift",
-       ShiftChangeRequest: null,
-       Password: password
-    };
-
-    db.users.push(newUser);
-    writeDb(db);
-
-    return NextResponse.json({ success: true, message: 'New employee registered successfully!' });
+    // STRICT REGISTRATION LOCKDOWN:
+    // If their email is not already loaded into the system by an administrator, reject the request forcefully.
+    // This prevents external users from hijacking the attendance system.
+    return NextResponse.json({ success: false, message: 'Unauthorized Email. Please contact your IT administrator to be added to the system before setting up a password.' }, { status: 403 });
 
   } catch (error) {
     console.error(error);
