@@ -1,39 +1,34 @@
-// Import NextResponse to handle HTTP responses back to the browser in Next.js
 import { NextResponse } from 'next/server';
-// Import the native filesystem module to read our local database file
-import fs from 'fs';
-// Import the path module to securely resolve file paths regardless of OS
-import path from 'path';
+import { supabase } from '@/lib/supabase';
 
-// We export the POST function to handle incoming login requests safely
 export async function POST(request: Request) {
   try {
-    // Parse the JSON payload sent from the frontend login form
     const body = await request.json();
-    
-    // Extract the email address and password that the user typed in
     const { email, password } = body;
 
-    // Securely construct the absolute path to our local db.json file
-    // process.cwd() gets the root directory of the Next.js application
-    const dbPath = path.resolve(process.cwd(), 'db.json');
+    // Securely pull mapping from the Postgres Users Table (case-insensitive filter dynamically structured inside Postgrest)
+    const { data: users, error } = await supabase
+      .from('users')
+      .select('*')
+      .ilike('UserEmail', email);
+
+    if (error) throw error;
     
-    // Read the text from the db.json file and parse it into a live Javascript Object
-    const data = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+    // Explicitly grab the first user safely resolving it mathematically
+    const user = users && users.length > 0 ? users[0] : null;
 
-    // SECURITY CHECK: Scan the 'users' array to see if the requested email matches an Employee record.
-    // We convert both to lower case to ensure "Email@movate.com" matches "email@movate.com"
-    const userIndex = data.users.findIndex((u: any) => u.UserEmail?.toLowerCase() === email?.toLowerCase());
-    const user = userIndex !== -1 ? data.users[userIndex] : null;
-
-    // If an employee identity was found in the database...
     if (user) {
-      // MANAGER DETECTION: We scan the entire database again. 
-      // If ANY employee lists THIS user as their specific ManagerEmail, we upgrade this user's privileges to Manager.
-      const isManager = data.users.some((u: any) => u.ManagerEmail?.toLowerCase() === email?.toLowerCase());
+      // MANAGER DETECTION: Check if ANY employee lists THIS user as their specific ManagerEmail.
+      const { data: directReports, error: managerErr } = await supabase
+        .from('users')
+        .select('id')
+        .ilike('ManagerEmail', email)
+        .limit(1);
+        
+      if (managerErr) throw managerErr;
+      const isManager = directReports && directReports.length > 0;
       
       // PASSWORD SECURITY BINDING
-      // Validate that the provided password matches. If the user doesn't have a password yet, we block them and force them to sign up.
       if (!user.Password) {
          return NextResponse.json({ success: false, message: 'Your account requires a password update. Please use the Sign Up page to set your password.' }, { status: 403 });
       }
@@ -42,14 +37,14 @@ export async function POST(request: Request) {
          return NextResponse.json({ success: false, message: 'Invalid password. Please try again.' }, { status: 401 });
       }
       
-      // Return a successful HTTP 200 JSON object with their constructed profile, passing the frontend gate.
+      // Return a successfully authorized login mapping directly.
       return NextResponse.json({
         success: true,
         user: {
-          Name: user.Title,          // Their formal name
-          Email: user.UserEmail,     // Their login email
-          ManagerEmail: user.ManagerEmail, // The email of THEIR boss
-          IsManager: isManager,      // Their Boolean dashboard privilege
+          Name: user.Title,          
+          Email: user.UserEmail,     
+          ManagerEmail: user.ManagerEmail, 
+          IsManager: isManager,      
           ProjectName: user.ProjectName,
           Shift: user.Shift,
           ShiftChangeRequest: user.ShiftChangeRequest
@@ -57,19 +52,21 @@ export async function POST(request: Request) {
       });
     }
 
-    // EXTRA SAFEGUARD: The user might be a high-level manager who doesn't have an Employee record themselves.
-    // They must sign up to establish a secure password before logging in.
-    const hasDirectReports = data.users.some((u: any) => u.ManagerEmail?.toLowerCase() === email?.toLowerCase());
-    if (hasDirectReports) {
+    // EXTRA SAFEGUARD: High-level manager validation explicitly preventing unregistered passwords.
+    const { data: managerCheck } = await supabase
+      .from('users')
+      .select('id')
+      .ilike('ManagerEmail', email)
+      .limit(1);
+      
+    if (managerCheck && managerCheck.length > 0) {
         return NextResponse.json({ success: false, message: 'Manager Profile detected without a secure password. Please Sign Up to register your password.' }, { status: 403 });
     }
 
-    // If the email is neither an Employee nor a Manager, violently reject the login attempt with 404.
     return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
     
   } catch (error) {
-    // Catch any system errors (like a corrupted db.json file) to prevent server crashes
     console.error(error);
-    return NextResponse.json({ success: false, message: 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Internal Server Error (Database Connection Failed)' }, { status: 500 });
   }
 }
