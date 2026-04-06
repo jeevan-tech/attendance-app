@@ -32,7 +32,7 @@ export async function GET(request: Request) {
   
   // FILTER LOGIC: If an Employee requests their dashboard, we drop all logs except their own so they can see their active shift.
   if (userEmail) {
-      logs = logs.filter((log: any) => log.UserEmail.toLowerCase() === userEmail.toLowerCase());
+      logs = logs.filter((log: any) => log.UserEmail?.toLowerCase() === userEmail.toLowerCase());
   }
 
   // Return the filtered array back to the frontend.
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     // SECURITY CHECK: Strictly prevent Dual Check-Ins / Duplicate logs on the backend
     const todayStr = new Date().toDateString();
     const existingLogToday = db.logs.find((l: any) => 
-       l.UserEmail.toLowerCase() === UserEmail.toLowerCase() && 
+       l.UserEmail?.toLowerCase() === UserEmail?.toLowerCase() && 
        new Date(l.CheckInTime).toDateString() === todayStr
     );
 
