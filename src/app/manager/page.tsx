@@ -1,79 +1,82 @@
 "use client";
-// Import React Hooks for variable tracking and lifecycle management
 import React, { useEffect, useState } from 'react';
-// Next.js Navigation router to safely push unauthorized users out
 import { useRouter } from 'next/navigation';
-// Recharts library components to mathematically draw exactly proportioned SVG Pie Charts
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-// XLSX Library to perform binary data conversion of JSON structures into Excel files
 import * as xlsx from 'xlsx';
 
 export default function ManagerDashboard() {
-  // --- STATE DECLARATIONS ---
-  const [user, setUser] = useState<any>(null); // Authenticated Manager's profile
-  const [logs, setLogs] = useState<any[]>([]); // The raw array of their direct team's database entries
-  const [teamMembers, setTeamMembers] = useState<any[]>([]); // Array of all users under this manager
-  const [loading, setLoading] = useState(true); // Loading lock to prevent screen tearing
+  const [user, setUser] = useState<any>(null);
+  const [logs, setLogs] = useState<any[]>([]);
+  const [teamMembers, setTeamMembers] = useState<any[]>([]);
   
-  // Advanced Date Filtering States
-  const [timeframe, setTimeframe] = useState('Today'); // The dropdown selection string
-  const [customStart, setCustomStart] = useState(''); // First custom calendar date string
-  const [customEnd, setCustomEnd] = useState(''); // Second custom calendar date string
+  // V2 Specific State Architectures
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [qnaThreads, setQnaThreads] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna'>('analytics');
   
-  // States to manage the Manager Comments UI logic
-  const [editingId, setEditingId] = useState<string | null>(null); // Tracks WHICH log ID is currently being typed on
-  const [commentText, setCommentText] = useState(''); // Tracks the live keystrokes of the manager's comment
+  // V2 Filters
+  const [productFilter, setProductFilter] = useState('All');
+  
+  // V2 Forms
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [qnaMessage, setQnaMessage] = useState('');
+  const [taskMenuOpenFor, setTaskMenuOpenFor] = useState<string | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [timeframe, setTimeframe] = useState('Today');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [commentText, setCommentText] = useState('');
   const router = useRouter();
 
-  // --- INITIALIZATION ---
   useEffect(() => {
-    // 1. Check LocalStorage for authentication
     const storedUser = localStorage.getItem('currentUser');
     if (!storedUser) {
       router.push('/');
       return;
     }
     const parsed = JSON.parse(storedUser);
-    
-    // 2. SECURITY CHECK: If an employee hacked the URL to /manager, boot them out back to the Employee Dashboard
     if (!parsed.IsManager) {
        router.push('/dashboard');
        return;
     }
-    
-    // 3. Mount the Manager profile
     setUser(parsed);
-    // Request specifically their team's data from the Local Node.js API
     fetchData(parsed.Email);
   }, [router]);
 
-  // Performs a GET request to /api/logs with the Manager variable appended onto the URL parameters
   const fetchData = async (managerEmail: string) => {
     try {
-      const resLogs = await fetch(`/api/logs?managerEmail=${encodeURIComponent(managerEmail)}`);
-      const dataLogs = await resLogs.json();
-      if (dataLogs.success) setLogs(dataLogs.logs);
+      // Parallelize extreme network load natively querying 4 PostgreSQL tables simultaneously
+      const [resLogs, resUsers, resTasks, resQna] = await Promise.all([
+         fetch(`/api/logs?managerEmail=${encodeURIComponent(managerEmail)}`),
+         fetch(`/api/users?managerEmail=${encodeURIComponent(managerEmail)}`),
+         fetch(`/api/tasks?email=${encodeURIComponent(managerEmail)}&isManager=true`),
+         fetch(`/api/qna`)
+      ]);
 
-      const resUsers = await fetch(`/api/users?managerEmail=${encodeURIComponent(managerEmail)}`);
+      const dataLogs = await resLogs.json();
       const dataUsers = await resUsers.json();
+      const dataTasks = await resTasks.json();
+      const dataQna = await resQna.json();
+
+      if (dataLogs.success) setLogs(dataLogs.logs);
       if (dataUsers.success) setTeamMembers(dataUsers.users);
+      if (dataTasks.success) setTasks(dataTasks.tasks);
+      if (dataQna.success) setQnaThreads(dataQna.messages);
+      
     } finally {
-      // Regardless of failure or success, unlock the screen
       setLoading(false);
     }
   };
 
-  // --- MATHEMATICAL DATA REDUCTION (FILTERING) ---
-  // This dynamically recreates the data array every time the Manager changes the 'timeframe' dropdown!
+  // --- ANALYTICS MODULE ---
   const currentLogs = logs.filter((log) => {
-    const checkIn = new Date(log.CheckInTime); // Parse the raw ISO string into a mathematical Date object
-    const now = new Date(); // Current live time
-    
-    // Filter conditions using Date math:
+    const checkIn = new Date(log.CheckInTime);
+    const now = new Date();
     if (timeframe === 'Today') {
        return checkIn.toDateString() === now.toDateString();
     } else if (timeframe === 'This Week') {
-       // Subtract 7 raw days in milliseconds from Right Now
        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
        return checkIn >= weekAgo;
     } else if (timeframe === 'This Month') {
@@ -81,58 +84,44 @@ export default function ManagerDashboard() {
     } else if (timeframe === 'This Year') {
        return checkIn.getFullYear() === now.getFullYear();
     } else if (timeframe === 'Custom Range') {
-       // If no dates are provided, default to showing everything in the range
        if (!customStart || !customEnd) return true;
        const start = new Date(customStart);
        const end = new Date(customEnd);
-       // Force the "End Date" to include the absolute final millisecond of that day
        end.setHours(23, 59, 59);
        return checkIn >= start && checkIn <= end;
     }
-    return true; // Fallback failsafe
+    return true;
   });
 
-  // --- AUTOMATED KPI CALCULATOR ---
   const calculateKPIs = () => {
-    const total = currentLogs.length; // Raw log count
-    const completedShifts = currentLogs.filter(l => l.CheckOutTime); // Array of completed shifts
+    const total = currentLogs.length;
+    const completedShifts = currentLogs.filter(l => l.CheckOutTime);
     let totalHours = 0;
-    
-    // Loop through every single completed shift
     completedShifts.forEach(l => {
        const inT = new Date(l.CheckInTime).getTime();
        const outT = new Date(l.CheckOutTime).getTime();
-       // Add the duration in hours
        totalHours += (outT - inT) / 36e5;
     });
-    
-    // Mathematically average the hours, capped cleanly at 1 decimal place.
     const avgHours = completedShifts.length > 0 ? (totalHours / completedShifts.length).toFixed(1) : '0';
     return { total, avgHours, completed: completedShifts.length };
   };
 
-  // --- PIE CHART DATA GENERATOR ---
-  const generateChartData = () => {
+  const chartData = (() => {
     let officeCount = 0;
     let homeCount = 0;
-    // Iterate over the filtered logs and tally up the categorical network strings
     currentLogs.forEach(log => {
       if (log.LocationStatus === 'Corporate Network') officeCount++;
       else homeCount++;
     });
-    // Format the objects explicitly for the Recharts library logic
     return [
-      { name: 'Corporate Network (WFO)', value: officeCount },
-      { name: 'External Network (WFH)', value: homeCount }
+      { name: 'Corporate Network', value: officeCount },
+      { name: 'External Network', value: homeCount }
     ];
-  };
+  })();
 
-  const chartData = generateChartData();
-  const COLORS = ['#a855f7', '#3b82f6']; // Array of custom Purple/Blue hex codes for the SVG pie slices
+  const COLORS = ['#a855f7', '#3b82f6'];
 
-  // --- BINARY DATA EXTRACTION (EXCEL EXPORTER) ---
   const exportExcel = () => {
-    // Re-map the raw computer database objects into human readable English columns
     const sheetData = currentLogs.map(log => {
       const u = teamMembers.find(m => m.UserEmail === log.UserEmail);
       return {
@@ -148,44 +137,29 @@ export default function ManagerDashboard() {
         "Manager Comment": log.ManagerComment
       };
     });
-
-    // Convert the JavaScript array into an Excel Worksheet format
     const worksheet = xlsx.utils.json_to_sheet(sheetData);
     const workbook = xlsx.utils.book_new();
-    
-    // Safely append the sheet into the book memory
     xlsx.utils.book_append_sheet(workbook, worksheet, "AttendanceReport");
-    
-    // Physically trigger a browser download of the binary file dynamically named off the timeframe
     xlsx.writeFile(workbook, `Manager_Report_${timeframe}.xlsx`);
   };
 
-  // --- DATABASE WRITING LOGIC ---
   const saveComment = async (logId: string) => {
      try {
-        // Ping the PUT endpoint on our backend API
         const res = await fetch('/api/logs', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: logId,
-            type: 'MANAGER_COMMENT', // Tell the backend we are NOT checking out, but commenting
-            payload: { ManagerComment: commentText }
-          })
+          body: JSON.stringify({ id: logId, type: 'MANAGER_COMMENT', payload: { ManagerComment: commentText } })
         });
         const data = await res.json();
         if (data.success) {
-           // Live update the React array state so the User Interface physically refreshes without needing a page reload
            setLogs(logs.map(l => l.id === logId ? { ...l, ManagerComment: commentText} : l));
-           // Clear out the typing active states
            setEditingId(null);
            setCommentText('');
         }
-     } catch (err) {
-        alert('Failed to save comment');
-     }
+     } catch (err) { alert('Failed to save comment'); }
   };
 
+  // --- V2 MODULE NETWORKING LOGIC ---
   const handleShiftAction = async (email: string, actionType: string, payload: any = {}) => {
      try {
         const res = await fetch('/api/users', {
@@ -197,9 +171,50 @@ export default function ManagerDashboard() {
         if (data.success) {
            setTeamMembers(teamMembers.map(u => u.UserEmail === email ? data.user : u));
         }
-     } catch (e) {
-        alert('Failed to process request');
-     }
+     } catch (e) { alert('Failed to process shift request'); }
+  };
+
+  const handleCreateTask = async (assigneeEmail: string, projectName: string) => {
+      if (!newTaskTitle) return;
+      try {
+         const res = await fetch('/api/tasks', {
+             method: 'POST',
+             headers: { 'Content-Type': 'application/json' },
+             body: JSON.stringify({
+                 AssigneeEmail: assigneeEmail,
+                 ManagerEmail: user.Email,
+                 ProductFilter: projectName,
+                 Title: newTaskTitle
+             })
+         });
+         const data = await res.json();
+         if (data.success) {
+             setTasks([data.task, ...tasks]);
+             setNewTaskTitle('');
+             setTaskMenuOpenFor(null);
+             alert("Task securely broadcasted! Notification pushed to employee.");
+         }
+      } catch(e) { alert('Failed to broadcast task.'); }
+  };
+
+  const submitQna = async () => {
+      if (!qnaMessage) return;
+      try {
+         const res = await fetch('/api/qna', {
+             method: 'POST',
+             headers: { 'Content-Type': 'application/json' },
+             body: JSON.stringify({
+                 SenderEmail: user.Email,
+                 SenderName: user.Name,
+                 Message: qnaMessage
+             })
+         });
+         const data = await res.json();
+         if (data.success) {
+             setQnaThreads([...qnaThreads, data.message]);
+             setQnaMessage('');
+         }
+      } catch(e) { alert('Failed to post message.'); }
   };
 
   const logout = () => {
@@ -207,208 +222,274 @@ export default function ManagerDashboard() {
     router.push('/');
   };
 
-  // Wait lock
+  // V2 Product Filtering Logic dynamically culling arrays
+  const uniqueProducts = Array.from(new Set(teamMembers.map(m => m.ProjectName).filter(Boolean)));
+  const filteredTeam = productFilter === 'All' ? teamMembers : teamMembers.filter(m => m.ProjectName === productFilter);
+
   if (loading || !user) return <div className="auth-container">Loading...</div>;
 
   return (
     <div className="dashboard-container">
-      {/* HEADER BLOCK */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
         <div>
           <h2 style={{ marginBottom: 0 }}>Manager Interface</h2>
-          <p>DES Tracking System Analytics</p>
+          <p>DES complete tracking & project management suite</p>
         </div>
         <div style={{ display: 'flex', gap: '1rem' }}>
-           <button onClick={() => router.push('/dashboard')} className="glass-btn">Switch to Check-In</button>
+           <button onClick={() => router.push('/dashboard')} className="glass-btn">Switch to Employee Mode</button>
            <button onClick={logout} className="glass-btn danger" style={{ padding: '0.5rem 1rem' }}>Logout</button>
         </div>
       </header>
 
-      {/* KPI METRICS BLOCK */}
-      {/* Utilizes auto-fit grid to perfectly scale across Mobile + Desktop without breaking */}
-      <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
-         <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
-            <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Total Records</h4>
-            <h2 style={{ fontSize: '2.5rem', color: 'var(--primary-hover)', margin: '0.5rem 0 0 0' }}>{calculateKPIs().total}</h2>
-         </div>
-         <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
-            <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Completed Shifts</h4>
-            <h2 style={{ fontSize: '2.5rem', color: 'var(--success-color)', margin: '0.5rem 0 0 0' }}>{calculateKPIs().completed}</h2>
-         </div>
-         <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
-            <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Average Duration</h4>
-            {/* The span shrinks the "hrs" text smaller than the number naturally */}
-            <h2 style={{ fontSize: '2.5rem', color: '#3b82f6', margin: '0.5rem 0 0 0' }}>{calculateKPIs().avgHours} <span style={{ fontSize: '1rem' }}>hrs</span></h2>
-         </div>
+      {/* V2 TABBED NAVIGATION BAR */}
+      <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '1rem', marginBottom: '2rem' }}>
+         <button className={`glass-btn ${activeTab === 'analytics' ? 'success' : ''}`} onClick={() => setActiveTab('analytics')}>
+             📊 Attendance Analytics
+         </button>
+         <button className={`glass-btn ${activeTab === 'projects' ? 'success' : ''}`} onClick={() => setActiveTab('projects')}>
+             🚀 Project & Team Board
+         </button>
+         <button className={`glass-btn ${activeTab === 'qna' ? 'success' : ''}`} onClick={() => setActiveTab('qna')}>
+             💬 Q&A Forum
+         </button>
       </div>
 
-      <div className="grid-2">
-        {/* LEFT COLUMN: Charts & Filters */}
-        <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1rem' }}>
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                 <h3>Network Distribution</h3>
-                 {/* Controlled React HTML Select Dropdown bound rigidly to the 'timeframe' state */}
-                 <select 
-                   className="glass-input" 
-                   style={{ width: 'auto', padding: '0.5rem' }}
-                   value={timeframe} 
-                   onChange={(e) => setTimeframe(e.target.value)}
-                 >
-                    <option value="Today">Daily</option>
-                    <option value="This Week">Weekly</option>
-                    <option value="This Month">Monthly</option>
-                    <option value="This Year">Yearly</option>
-                    <option value="Custom Range">Custom Date</option>
-                 </select>
-             </div>
-             
-             {/* If and ONLY IF 'Custom Range' is selected, mount these date pickers dynamically */}
-             {timeframe === 'Custom Range' && (
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', background: 'rgba(255,255,255,0.05)', padding: '0.5rem', borderRadius: '8px' }}>
-                   <input type="date" className="glass-input" style={{ padding: '0.5rem' }} value={customStart} onChange={e => setCustomStart(e.target.value)} />
-                   <span>to</span>
-                   <input type="date" className="glass-input" style={{ padding: '0.5rem' }} value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
-                </div>
-             )}
+      {/* TAB 1: LEGACY ANALYTICS & LOGVIEWER */}
+      {activeTab === 'analytics' && (
+         <>
+          <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+            <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
+                <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Total Records</h4>
+                <h2 style={{ fontSize: '2.5rem', color: 'var(--primary-hover)', margin: '0.5rem 0 0 0' }}>{calculateKPIs().total}</h2>
+            </div>
+            <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
+                <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Completed Shifts</h4>
+                <h2 style={{ fontSize: '2.5rem', color: 'var(--success-color)', margin: '0.5rem 0 0 0' }}>{calculateKPIs().completed}</h2>
+            </div>
+            <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
+                <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Average Duration</h4>
+                <h2 style={{ fontSize: '2.5rem', color: '#3b82f6', margin: '0.5rem 0 0 0' }}>{calculateKPIs().avgHours} <span style={{ fontSize: '1rem' }}>hrs</span></h2>
+            </div>
           </div>
-          
-          {/* Recharts responsive wrapper mapping the chartData mathematical array into physical SVG slices */}
-          <div style={{ height: '300px', width: '100%' }}>
-            <ResponsiveContainer>
-              <PieChart>
-                <Pie data={chartData} innerRadius={60} outerRadius={100} paddingAngle={5} dataKey="value">
-                  {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={{ background: 'rgba(0,0,0,0.8)', border: 'none', borderRadius: '8px' }} />
-                <Legend verticalAlign="bottom" height={36}/>
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          
-          {/* Triggers the xlsx Library extraction logic */}
-          <button onClick={exportExcel} className="glass-btn success" style={{ marginTop: 'auto' }}>
-            📥 Download Excel Report
-          </button>
-        </div>
 
-        {/* RIGHT COLUMN: The live log list */}
-        <div className="glass-panel" style={{ overflowY: 'auto', maxHeight: '500px' }}>
-          <h3 style={{ marginBottom: '1rem' }}>Team Activity ({currentLogs.length})</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-             
-             {/* Loop physically mapping over the React Array and generating a div card for every single shift */}
-             {currentLogs.map(log => (
-               <div key={log.id} style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', borderLeft: log.ValidShift ? '4px solid var(--success-color)' : '4px solid orange' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <div>
-                      <p style={{ fontWeight: 600, color: 'white' }}>{log.EmployeeName}</p>
-                      <p style={{ fontSize: '0.8rem', opacity: 0.8, marginTop: '0.2rem' }}>
-                         {(() => {
-                           const u = teamMembers.find(m => m.UserEmail === log.UserEmail);
-                           return u ? `${u.ProjectName} | ${u.Shift}` : '';
-                         })()}
-                      </p>
+          <div className="grid-2">
+            <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h3>Network Distribution</h3>
+                    <select className="glass-input" style={{ width: 'auto', padding: '0.5rem' }} value={timeframe} onChange={(e) => setTimeframe(e.target.value)}>
+                        <option value="Today">Daily</option>
+                        <option value="This Week">Weekly</option>
+                        <option value="This Month">Monthly</option>
+                        <option value="This Year">Yearly</option>
+                        <option value="Custom Range">Custom Date</option>
+                    </select>
+                </div>
+                {timeframe === 'Custom Range' && (
+                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', background: 'rgba(255,255,255,0.05)', padding: '0.5rem', borderRadius: '8px' }}>
+                      <input type="date" className="glass-input" style={{ padding: '0.5rem' }} value={customStart} onChange={e => setCustomStart(e.target.value)} />
+                      <span>to</span>
+                      <input type="date" className="glass-input" style={{ padding: '0.5rem' }} value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
                     </div>
-                    <span style={{ fontSize: '0.8rem', background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.6rem', borderRadius: '12px', height: 'fit-content' }}>
-                       {log.LocationStatus}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>In: {new Date(log.CheckInTime).toLocaleTimeString()}</p>
-                  <p style={{ fontSize: '0.9rem' }}>Out: {log.CheckOutTime ? new Date(log.CheckOutTime).toLocaleTimeString() : 'Active Shift'}</p>
-                  
-                  {/* Dynamic Inline Editor Logic */}
-                  <div style={{ marginTop: '1rem' }}>
-                    {editingId === log.id ? (
-                      // If this specific card's ID matches the global editor state, show an input box
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
-                        <input className="glass-input" style={{ padding: '0.5rem' }} value={commentText} onChange={e => setCommentText(e.target.value)} placeholder="Type comment..." />
-                        <button onClick={() => saveComment(log.id)} className="glass-btn" style={{ padding: '0.5rem 1rem' }}>Save</button>
-                      </div>
-                    ) : (
-                      // Otherwise, show the basic read-only view with an "Edit Note" button
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <p style={{ fontSize: '0.9rem', fontStyle: 'italic', opacity: 0.8 }}>{log.ManagerComment ? `Note: ${log.ManagerComment}` : 'No comment'}</p>
-                        <button onClick={() => { setEditingId(log.id); setCommentText(log.ManagerComment); }} className="glass-btn" style={{ padding: '0.3rem 0.8rem', fontSize: '0.8rem' }}>Edit Note</button>
-                      </div>
-                    )}
-                  </div>
-               </div>
-             ))}
-             {currentLogs.length === 0 && <p style={{ textAlign: 'center', opacity: 0.5 }}>No logs found for this timeframe.</p>}
-          </div>
-        </div>
-      </div>
-      
-      {/* PREMIUM VISUAL TEAM DIRECTORY */}
-      <div style={{ marginTop: '3rem' }}>
-        <h3>Team Directory & Assignments</h3>
-        <p style={{ opacity: 0.8, marginBottom: '1.5rem' }}>View direct reports and hot-swap their shift assignments.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '1.5rem' }}>
-           {teamMembers.map((member, idx) => (
-             <div key={idx} className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
-                <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'linear-gradient(180deg, var(--primary-hover) 0%, var(--success-color) 100%)' }}></div>
-                
-                <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.4rem' }}>{member.Title}</h3>
-                <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.7)', marginBottom: '1rem' }}>{member.UserEmail}</p>
-                
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.8rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem' }}>
-                  <span style={{ fontWeight: '500' }}>Project:</span>
-                  <span style={{ color: 'var(--primary-hover)' }}>{member.ProjectName}</span>
-                </div>
-                
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.9rem', fontWeight: '500' }}>Active Shift Schedule</label>
-                  <select 
-                    className="glass-input" 
-                    style={{ padding: '0.8rem', outline: 'none', cursor: 'pointer', background: 'rgba(0,0,0,0.3)' }}
-                    value={member.Shift}
-                    onChange={(e) => handleShiftAction(member.UserEmail, 'MANAGER_ASSIGN_SHIFT', { Shift: e.target.value })}
-                  >
-                     <option value="Morning Shift">Morning Shift</option>
-                     <option value="Afternoon Shift">Afternoon Shift</option>
-                     <option value="Night Shift">Night Shift</option>
-                     <option value="General Shift">General Shift</option>
-                  </select>
-                </div>
-             </div>
-           ))}
-           {teamMembers.length === 0 && (
-              <p style={{ opacity: 0.6 }}>No team members assigned.</p>
-           )}
-        </div>
-      </div>
+                )}
+              </div>
+              <div style={{ height: '300px', width: '100%' }}>
+                <ResponsiveContainer>
+                  <PieChart>
+                    <Pie data={chartData} innerRadius={60} outerRadius={100} paddingAngle={5} dataKey="value">
+                      {chartData.map((entry, index) => (<Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />))}
+                    </Pie>
+                    <Tooltip contentStyle={{ background: 'rgba(0,0,0,0.8)', border: 'none', borderRadius: '8px' }} />
+                    <Legend verticalAlign="bottom" height={36}/>
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <button onClick={exportExcel} className="glass-btn success" style={{ marginTop: 'auto' }}>📥 Download Excel Report</button>
+            </div>
 
-      {/* SHIFT MANAGEMENT APPROVAL HUB */}
-      <div style={{ marginTop: '2rem' }}>
-        <h3>Shift Change Requests</h3>
-        <p style={{ opacity: 0.8, marginBottom: '1rem' }}>Pending reviews from your team</p>
-        <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1rem' }}>
-          {teamMembers.filter(u => u.ShiftChangeRequest?.Status === 'Pending').map(member => (
-             <div key={member.UserEmail} className="glass-panel" style={{ padding: '1.5rem', borderLeft: '4px solid #3b82f6' }}>
-                <h4 style={{ marginBottom: '0.5rem' }}>{member.Title}</h4>
-                <p style={{ fontSize: '0.9rem', marginBottom: '0.5rem' }}><strong>Current Shift:</strong> {member.Shift}</p>
-                <p style={{ fontSize: '0.9rem', color: 'var(--primary-hover)' }}><strong>Requested:</strong> {member.ShiftChangeRequest.RequestedShift}</p>
-                <div style={{ background: 'rgba(0,0,0,0.2)', padding: '0.8rem', borderRadius: '8px', margin: '1rem 0' }}>
-                   <p style={{ fontSize: '0.85rem', fontStyle: 'italic' }}>"{member.ShiftChangeRequest.Comments || 'No comments provided'}"</p>
-                </div>
-                <div style={{ display: 'flex', gap: '0.8rem' }}>
-                   <button onClick={() => handleShiftAction(member.UserEmail, 'APPROVE_SHIFT_CHANGE')} className="glass-btn success" style={{ flex: 1, padding: '0.6rem', fontSize: '0.9rem' }}>Approve</button>
-                   <button onClick={() => handleShiftAction(member.UserEmail, 'REJECT_SHIFT_CHANGE')} className="glass-btn danger" style={{ flex: 1, padding: '0.6rem', fontSize: '0.9rem' }}>Reject</button>
-                </div>
-             </div>
-          ))}
-          {teamMembers.filter(u => u.ShiftChangeRequest?.Status === 'Pending').length === 0 && (
-             <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center', opacity: 0.6, gridColumn: '1 / -1' }}>
-                🎉 No pending shift change requests.
-             </div>
-          )}
-        </div>
-      </div>
-      
-      {/* Background Orbs */}
+            <div className="glass-panel" style={{ overflowY: 'auto', maxHeight: '500px' }}>
+              <h3 style={{ marginBottom: '1rem' }}>Team Activity ({currentLogs.length})</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                {currentLogs.map(log => (
+                  <div key={log.id} style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', borderLeft: log.ValidShift ? '4px solid var(--success-color)' : '4px solid orange' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <div>
+                          <p style={{ fontWeight: 600, color: 'white' }}>{log.EmployeeName}</p>
+                          <p style={{ fontSize: '0.8rem', opacity: 0.8, marginTop: '0.2rem' }}>
+                            {teamMembers.find(m => m.UserEmail === log.UserEmail)?.ProjectName || ''}
+                          </p>
+                        </div>
+                        <span style={{ fontSize: '0.8rem', background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.6rem', borderRadius: '12px', height: 'fit-content' }}>
+                          {log.LocationStatus}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>In: {new Date(log.CheckInTime).toLocaleTimeString()}</p>
+                      <p style={{ fontSize: '0.9rem' }}>Out: {log.CheckOutTime ? new Date(log.CheckOutTime).toLocaleTimeString() : 'Active Shift'}</p>
+                      
+                      <div style={{ marginTop: '1rem' }}>
+                        {editingId === log.id ? (
+                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <input className="glass-input" style={{ padding: '0.5rem' }} value={commentText} onChange={e => setCommentText(e.target.value)} placeholder="Type comment..." />
+                            <button onClick={() => saveComment(log.id)} className="glass-btn" style={{ padding: '0.5rem 1rem' }}>Save</button>
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <p style={{ fontSize: '0.9rem', fontStyle: 'italic', opacity: 0.8 }}>{log.ManagerComment ? `Note: ${log.ManagerComment}` : 'No comment'}</p>
+                            <button onClick={() => { setEditingId(log.id); setCommentText(log.ManagerComment); }} className="glass-btn" style={{ padding: '0.3rem 0.8rem', fontSize: '0.8rem' }}>Edit Note</button>
+                          </div>
+                        )}
+                      </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+         </>
+      )}
+
+      {/* TAB 2: V2 PROJECT & TEAM BOARD */}
+      {activeTab === 'projects' && (
+         <div style={{ animation: 'fadeIn 0.3s ease-out' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px' }}>
+               <div>
+                  <h3 style={{ margin: 0, color: 'var(--primary-hover)' }}>Product Line Filter</h3>
+                  <p style={{ opacity: 0.7, margin: '0.2rem 0 0 0', fontSize: '0.9rem' }}>Isolate your engineering teams down to specific product deliverables to assign tasks.</p>
+               </div>
+               <select className="glass-input" style={{ width: '250px', padding: '0.8rem' }} value={productFilter} onChange={(e) => setProductFilter(e.target.value)}>
+                   <option value="All">Show All Products</option>
+                   {uniqueProducts.map(p => <option key={p} value={p}>{p}</option>)}
+               </select>
+            </div>
+
+            <h3 style={{ marginBottom: '1.5rem' }}>Interactive Team Board ({filteredTeam.length})</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
+              {filteredTeam.map((member, idx) => {
+                 // Identify if this user has requested a shift change actively
+                 const shiftRequest = member.ShiftChangeRequest;
+                 const activeTasks = tasks.filter(t => t.AssigneeEmail === member.UserEmail && t.Status === 'Pending');
+
+                 return (
+                 <div key={idx} className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'visible' }}>
+                    <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'linear-gradient(180deg, var(--primary-hover) 0%, var(--success-color) 100%)' }}></div>
+                    
+                    <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.4rem' }}>{member.Title}</h3>
+                    <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.7)', marginBottom: '1rem' }}>{member.UserEmail}</p>
+                    
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem' }}>
+                      <span style={{ fontWeight: '500' }}>Assigned Product:</span>
+                      <span style={{ color: 'var(--primary-hover)', fontWeight: 'bold' }}>{member.ProjectName}</span>
+                    </div>
+                    
+                    {/* MONTHLY SHIFT ALLOCATOR SYSTEM */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '1rem', marginBottom: '1rem' }}>
+                      <label style={{ fontSize: '0.9rem', fontWeight: '500', display: 'flex', justifyContent: 'space-between' }}>
+                         Monthly Shift Allocation 
+                         {shiftRequest && shiftRequest.Status === 'Pending' && <span style={{ color: 'orange', fontSize: '0.8rem' }}>⚠️ Change Requested</span>}
+                      </label>
+                      <select 
+                        className="glass-input" 
+                        style={{ padding: '0.8rem', background: shiftRequest?.Status === 'Pending' ? 'rgba(255, 165, 0, 0.1)' : 'rgba(0,0,0,0.3)', borderColor: shiftRequest?.Status === 'Pending' ? 'orange' : '' }}
+                        value={member.Shift}
+                        onChange={async (e) => {
+                           // If allocating a new shift mathematically wipe their requests.
+                           await handleShiftAction(member.UserEmail, 'MANAGER_ASSIGN_SHIFT', { Shift: e.target.value });
+                           if (shiftRequest?.Status === 'Pending') await handleShiftAction(member.UserEmail, 'CLEAR_SHIFT_REQUEST');
+                        }}
+                      >
+                         <optgroup label="This Month">
+                           <option value="Morning Shift (Current Month)">Morning Shift (Current Month)</option>
+                           <option value="Afternoon Shift (Current Month)">Afternoon Shift (Current Month)</option>
+                           <option value="Night Shift (Current Month)">Night Shift (Current Month)</option>
+                         </optgroup>
+                         <optgroup label="Next Month Rotation">
+                           <option value="Morning Shift (Next Month)">Morning Shift (Next Month)</option>
+                           <option value="Afternoon Shift (Next Month)">Afternoon Shift (Next Month)</option>
+                           <option value="Night Shift (Next Month)">Night Shift (Next Month)</option>
+                         </optgroup>
+                         <optgroup label="Standard Timelines">
+                           <option value="Morning Shift">Morning Shift (Static)</option>
+                           <option value="Afternoon Shift">Afternoon Shift (Static)</option>
+                           <option value="Night Shift">Night Shift (Static)</option>
+                           <option value="General Shift">General Shift (Static)</option>
+                         </optgroup>
+                      </select>
+
+                      {shiftRequest && shiftRequest.Status === 'Pending' && (
+                         <div style={{ background: 'rgba(0,0,0,0.4)', padding: '0.8rem', borderRadius: '8px', marginTop: '0.5rem' }}>
+                             <p style={{ fontSize: '0.8rem', color: 'orange' }}>Wants: <strong>{shiftRequest.RequestedShift}</strong></p>
+                             <p style={{ fontSize: '0.8rem', fontStyle: 'italic', margin: '0.5rem 0' }}>"{shiftRequest.Comments}"</p>
+                             <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                <button onClick={() => handleShiftAction(member.UserEmail, 'APPROVE_SHIFT_CHANGE')} className="glass-btn success" style={{ padding: '0.4rem', fontSize: '0.8rem', flex: 1 }}>Approve</button>
+                                <button onClick={() => handleShiftAction(member.UserEmail, 'REJECT_SHIFT_CHANGE')} className="glass-btn danger" style={{ padding: '0.4rem', fontSize: '0.8rem', flex: 1 }}>Reject</button>
+                             </div>
+                         </div>
+                      )}
+                    </div>
+
+                    {/* V2 TASK GENERATOR */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                       <span style={{ fontSize: '0.9rem', color: activeTasks.length > 0 ? 'var(--primary-hover)' : 'rgba(255,255,255,0.5)' }}>
+                           {activeTasks.length} Active Tasks
+                       </span>
+                       <button onClick={() => setTaskMenuOpenFor(taskMenuOpenFor === member.UserEmail ? null : member.UserEmail)} className="glass-btn" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }}>
+                           + Assign Task
+                       </button>
+                    </div>
+
+                    {taskMenuOpenFor === member.UserEmail && (
+                        <div style={{ marginTop: '1rem', background: 'rgba(0,0,0,0.3)', padding: '1rem', borderRadius: '8px' }}>
+                           <input 
+                              type="text" 
+                              className="glass-input" 
+                              style={{ width: '100%', marginBottom: '0.5rem' }} 
+                              placeholder="Action item..." 
+                              value={newTaskTitle}
+                              onChange={(e) => setNewTaskTitle(e.target.value)}
+                           />
+                           <button onClick={() => handleCreateTask(member.UserEmail, member.ProjectName)} className="glass-btn success" style={{ width: '100%', padding: '0.6rem' }}>
+                               Push to Board & Notify
+                           </button>
+                        </div>
+                    )}
+                 </div>
+              )})}
+              {filteredTeam.length === 0 && <p style={{ opacity: 0.6, gridColumn: '1/-1' }}>No engineers attached to this product.</p>}
+            </div>
+         </div>
+      )}
+
+      {/* TAB 3: Q&A FORUM */}
+      {activeTab === 'qna' && (
+         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', height: '600px', animation: 'fadeIn 0.3s ease-out' }}>
+            <div className="glass-panel" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                {qnaThreads.map(msg => {
+                   const isMe = msg.SenderEmail === user.Email;
+                   return (
+                     <div key={msg.id} style={{ alignSelf: isMe ? 'flex-end' : 'flex-start', maxWidth: '70%', background: isMe ? 'var(--primary-color)' : 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '16px', borderBottomRightRadius: isMe ? '2px' : '16px', borderBottomLeftRadius: !isMe ? '2px' : '16px' }}>
+                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2rem', marginBottom: '0.5rem', opacity: 0.8, fontSize: '0.8rem' }}>
+                            <span style={{ fontWeight: 600 }}>{msg.SenderName} {isMe ? '(You)' : ''}</span>
+                            <span>{new Date(msg.CreatedAt).toLocaleTimeString()}</span>
+                         </div>
+                         <p style={{ margin: 0, lineHeight: 1.5 }}>{msg.Message}</p>
+                     </div>
+                   );
+                })}
+                {qnaThreads.length === 0 && <p style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem' }}>No discussion started yet. Broadcast a message to your team entirely.</p>}
+            </div>
+            <div style={{ display: 'flex', gap: '1rem' }}>
+               <input 
+                  className="glass-input" 
+                  style={{ flex: 1, padding: '1rem' }} 
+                  placeholder="Ask a question or mandate a wide announcement..." 
+                  value={qnaMessage}
+                  onChange={(e) => setQnaMessage(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && submitQna()}
+               />
+               <button onClick={submitQna} className="glass-btn success" style={{ padding: '0 2rem' }}>Broadcast</button>
+            </div>
+         </div>
+      )}
+
       <div style={{ position: 'fixed', top: '50%', right: '-10%', width: '500px', height: '500px', background: '#3b82f6', filter: 'blur(200px)', opacity: 0.15, zIndex: -1, borderRadius: '50%' }}></div>
     </div>
   );
