@@ -49,6 +49,18 @@ export async function POST(request: Request) {
     const { UserEmail, EmployeeName, ManagerEmail, LocationStatus, Selfie, IPAddress } = body;
 
     const db = readDb();
+    if (!db.logs) db.logs = [];
+
+    // SECURITY CHECK: Strictly prevent Dual Check-Ins / Duplicate logs on the backend
+    const todayStr = new Date().toDateString();
+    const existingLogToday = db.logs.find((l: any) => 
+       l.UserEmail.toLowerCase() === UserEmail.toLowerCase() && 
+       new Date(l.CheckInTime).toDateString() === todayStr
+    );
+
+    if (existingLogToday) {
+       return NextResponse.json({ success: false, message: 'You have already checked in or completed a shift today.' }, { status: 409 });
+    }
     
     // Construct the brand new attendance record.
     const newLog = {
@@ -65,9 +77,6 @@ export async function POST(request: Request) {
       SelfieOut: null,
       ValidShift: false                   // Defaults to false until they hit the 4-hour mark
     };
-
-    // If the database is somehow empty, initialize the array.
-    if (!db.logs) db.logs = [];
     
     // Push the newest record to the back of the array.
     db.logs.push(newLog);

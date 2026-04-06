@@ -11,8 +11,8 @@ export async function POST(request: Request) {
     // Parse the JSON payload sent from the frontend login form
     const body = await request.json();
     
-    // Extract the email address that the user typed in
-    const { email, deviceId } = body;
+    // Extract the email address and password that the user typed in
+    const { email, password } = body;
 
     // Securely construct the absolute path to our local db.json file
     // process.cwd() gets the root directory of the Next.js application
@@ -32,25 +32,14 @@ export async function POST(request: Request) {
       // If ANY employee lists THIS user as their specific ManagerEmail, we upgrade this user's privileges to Manager.
       const isManager = data.users.some((u: any) => u.ManagerEmail.toLowerCase() === email.toLowerCase());
       
-      // STRICT DEVICE IDENTITY BINDING
-      // We lock every account permanently to their first device, EXCEPT for the Administrator
-      const isOwner = email.toLowerCase() === 'baliji.jeevansaisantosh@movate.com';
-      if (deviceId && !isOwner) {
-         if (!user.BoundDeviceId) {
-            // First time login attempt. 
-            // SECURITY CHECK: Ensure this device isn't ALREADY registered to someone else!
-            const deviceOwner = data.users.find((u: any) => u.BoundDeviceId === deviceId);
-            if (deviceOwner && deviceOwner.UserEmail.toLowerCase() !== email.toLowerCase()) {
-               return NextResponse.json({ success: false, message: 'This device is securely registered to another employee. You cannot share devices.' }, { status: 403 });
-            }
-
-            // Permanently lock device to this user
-            data.users[userIndex].BoundDeviceId = deviceId;
-            fs.writeFileSync(dbPath, JSON.stringify(data, null, 2));
-         } else if (user.BoundDeviceId !== deviceId) {
-            // Buddy-punching attempt detected
-            return NextResponse.json({ success: false, message: 'This account is permanently bound to another device. Please contact IT.' }, { status: 403 });
-         }
+      // PASSWORD SECURITY BINDING
+      // Validate that the provided password matches. If the user doesn't have a password yet, we block them and force them to sign up.
+      if (!user.Password) {
+         return NextResponse.json({ success: false, message: 'Your account requires a password update. Please use the Sign Up page to set your password.' }, { status: 403 });
+      }
+      
+      if (user.Password !== password) {
+         return NextResponse.json({ success: false, message: 'Invalid password. Please try again.' }, { status: 401 });
       }
       
       // Return a successful HTTP 200 JSON object with their constructed profile, passing the frontend gate.
@@ -69,19 +58,10 @@ export async function POST(request: Request) {
     }
 
     // EXTRA SAFEGUARD: The user might be a high-level manager who doesn't have an Employee record themselves.
-    // We scan to see if they manage anyone, even if they aren't explicitly listed as an Employee.
+    // They must sign up to establish a secure password before logging in.
     const hasDirectReports = data.users.some((u: any) => u.ManagerEmail.toLowerCase() === email.toLowerCase());
     if (hasDirectReports) {
-      // If they are a manager, grant them access directly to the Manager Analytics panel.
-      return NextResponse.json({
-        success: true,
-        user: {
-          Name: "Manager",           // Generic name since they lack an explicit profile tag
-          Email: email,              
-          ManagerEmail: email,       
-          IsManager: true            // Force Boolean privilege to true 
-        }
-      });
+        return NextResponse.json({ success: false, message: 'Manager Profile detected without a secure password. Please Sign Up to register your password.' }, { status: 403 });
     }
 
     // If the email is neither an Employee nor a Manager, violently reject the login attempt with 404.
