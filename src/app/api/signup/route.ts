@@ -1,44 +1,45 @@
 import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
-
-// Helper functions for reading and writing to the local db.json file
-const getDbPath = () => path.resolve(process.cwd(), 'db.json');
-const readDb = () => JSON.parse(fs.readFileSync(getDbPath(), 'utf8'));
-const writeDb = (data: any) => fs.writeFileSync(getDbPath(), JSON.stringify(data, null, 2));
+import { supabase } from '@/lib/supabase';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { name, email, password, managerEmail, projectName, shift } = body;
+    const { name, email, password } = body;
 
     // Validate absolute minimum requirements
     if (!name || !email || !password) {
        return NextResponse.json({ success: false, message: 'Name, Email, and Password are strictly required.' }, { status: 400 });
     }
 
-    const db = readDb();
-    if (!db.users) db.users = [];
+    // Query Postgres scanning securely for an exact match ensuring case insensitivity using ilike
+    const { data: users, error } = await supabase
+       .from('users')
+       .select('*')
+       .ilike('UserEmail', email);
 
-    // Check if the user already exists securely using Optional Chaining to prevent undefined crashes
-    const userIndex = db.users.findIndex((u: any) => u.UserEmail?.toLowerCase() === email?.toLowerCase());
+    if (error) throw error;
+    
+    // Mathematically resolve the object array into the isolated profile
+    const user = users && users.length > 0 ? users[0] : null;
 
-    if (userIndex !== -1) {
-       // Legacy User Flow: They exist, but let's check if they already have a password.
-       if (db.users[userIndex].Password) {
+    if (user) {
+       // Legacy User Flow check:
+       if (user.Password) {
            return NextResponse.json({ success: false, message: 'This email is already registered with a password.' }, { status: 409 });
        }
        
-       // Inject the password into the legacy profile
-       db.users[userIndex].Password = password;
-       writeDb(db);
+       // Update Password rigidly resolving by their Postgres generated UUID primary key
+       const { error: updateError } = await supabase
+           .from('users')
+           .update({ Password: password })
+           .eq('id', user.id);
+           
+       if (updateError) throw updateError;
        
        return NextResponse.json({ success: true, message: 'Legacy profile successfully secured with a new password.' });
     }
 
     // STRICT REGISTRATION LOCKDOWN:
-    // If their email is not already loaded into the system by an administrator, reject the request forcefully.
-    // This prevents external users from hijacking the attendance system.
     return NextResponse.json({ success: false, message: 'Unauthorized Email. Please contact your IT administrator to be added to the system before setting up a password.' }, { status: 403 });
 
   } catch (error) {
