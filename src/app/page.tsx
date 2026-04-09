@@ -155,9 +155,12 @@ export default function LoginGateway() {
           </button>
         </form>
 
-        <div style={{ marginTop: '1.5rem' }}>
+        <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
            <a href="/signup" style={{ color: 'white', textDecoration: 'underline', fontSize: '0.9rem' }}>
-               Don't have an account or need a password? Sign Up
+               Don't have an account? Sign Up
+           </a>
+           <a href="/forgot-password" style={{ color: 'var(--danger-color)', textDecoration: 'underline', fontSize: '0.9rem' }}>
+               Forgot Password? Reset it here
            </a>
         </div>
       </div>

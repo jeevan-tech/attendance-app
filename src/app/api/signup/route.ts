@@ -39,6 +39,31 @@ export async function POST(request: Request) {
        return NextResponse.json({ success: true, message: 'Legacy profile successfully secured with a new password.' });
     }
 
+    // MANAGER FALLBACK REGISTRATION:
+    const { data: directReports, error: managerErr } = await supabase
+      .from('users')
+      .select('id')
+      .ilike('ManagerEmail', email)
+      .limit(1);
+
+    if (managerErr) throw managerErr;
+
+    if (directReports && directReports.length > 0) {
+       const { error: insertError } = await supabase
+         .from('users')
+         .insert([{
+             Title: name,
+             UserEmail: email,
+             Password: password,
+             ManagerEmail: '',
+             ProjectName: 'Management',
+             Shift: 'General Shift'
+         }]);
+         
+       if (insertError) throw insertError;
+       return NextResponse.json({ success: true, message: 'Manager profile registered successfully.' });
+    }
+
     // STRICT REGISTRATION LOCKDOWN:
     return NextResponse.json({ success: false, message: 'Unauthorized Email. Please contact your IT administrator to be added to the system before setting up a password.' }, { status: 403 });
 
