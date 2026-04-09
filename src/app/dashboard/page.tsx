@@ -161,9 +161,20 @@ export default function Dashboard() {
 
   const startCamera = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (videoRef.current) videoRef.current.srcObject = stream;
-    } catch (err) { setError("Please allow camera permissions to mark attendance."); }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setError("Camera access requires a secure connection (HTTPS) or localhost.");
+        return;
+      }
+      if (videoRef.current && videoRef.current.srcObject) return; // Prevent double stream in strict mode
+      
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+      if (videoRef.current) {
+         videoRef.current.srcObject = stream;
+      }
+    } catch (err: any) { 
+       console.error("Camera error:", err);
+       setError("Please allow camera permissions to mark attendance. (" + err.message + ")"); 
+    }
   };
 
   const captureImage = (): string | null => {

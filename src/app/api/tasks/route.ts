@@ -10,14 +10,19 @@ export async function GET(request: Request) {
 
     if (!email) return NextResponse.json({ success: false, message: 'Email required' }, { status: 400 });
 
+    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com'];
     const filterKey = isManagerFilter ? 'ManagerEmail' : 'AssigneeEmail';
     
     // Mathematically sort so the newest tasks are perfectly rendered at the top of the interface
-    const { data: tasks, error } = await supabase
-       .from('tasks')
-       .select('*')
-       .ilike(filterKey, email)
-       .order('CreatedAt', { ascending: false });
+    let query = supabase.from('tasks').select('*');
+    
+    if (isManagerFilter && superAdmins.includes(email.toLowerCase())) {
+        // Bypass filter for global admins
+    } else {
+        query = query.ilike(filterKey, email);
+    }
+    
+    const { data: tasks, error } = await query.order('CreatedAt', { ascending: false });
 
     if (error) throw error;
     return NextResponse.json({ success: true, tasks: tasks || [] });

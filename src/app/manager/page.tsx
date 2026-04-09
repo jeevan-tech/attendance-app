@@ -232,7 +232,7 @@ export default function ManagerDashboard() {
     <div className="dashboard-container">
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
         <div>
-          <h2 style={{ marginBottom: 0 }}>Manager Interface</h2>
+          <h2 style={{ marginBottom: 0 }}>Welcome, {user?.Name} - Manager Interface</h2>
           <p>DES complete tracking & project management suite</p>
         </div>
         <div style={{ display: 'flex', gap: '1rem' }}>

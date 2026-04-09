@@ -7,10 +7,14 @@ export async function GET(request: Request) {
     const managerEmail = searchParams.get('managerEmail');
     const userEmail = searchParams.get('userEmail');
 
+    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com'];
     let query = supabase.from('logs').select('*');
 
     if (managerEmail) {
-      query = query.ilike('ManagerEmail', managerEmail);
+      const isSuperAdmin = superAdmins.includes(managerEmail.toLowerCase());
+      if (!isSuperAdmin) {
+         query = query.ilike('ManagerEmail', managerEmail);
+      }
     } else if (userEmail) {
       query = query.ilike('UserEmail', userEmail);
     }

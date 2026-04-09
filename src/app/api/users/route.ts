@@ -7,12 +7,17 @@ export async function GET(request: Request) {
     const managerEmail = searchParams.get('managerEmail');
     const email = searchParams.get('email');
 
+    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com'];
+
     // 1. Manager filtering returning all nested arrays of subordinates
     if (managerEmail) {
-      const { data: users, error } = await supabase
-         .from('users')
-         .select('*')
-         .ilike('ManagerEmail', managerEmail);
+      const isSuperAdmin = superAdmins.includes(managerEmail.toLowerCase());
+      let query = supabase.from('users').select('*');
+      if (!isSuperAdmin) {
+          query = query.ilike('ManagerEmail', managerEmail);
+      }
+
+      const { data: users, error } = await query;
          
       if (error) throw error;
       return NextResponse.json({ success: true, users: users || [] });
