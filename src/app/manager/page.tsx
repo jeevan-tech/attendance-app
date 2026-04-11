@@ -254,7 +254,7 @@ export default function ManagerDashboard() {
          <button className={`glass-btn ${activeTab === 'qna' ? 'success' : ''}`} onClick={() => setActiveTab('qna')}>
              💬 Q&A Forum
          </button>
-         {user?.Email?.toLowerCase() === 'baliji.jeevansaisantosh@movate.com' && (
+         {(user?.Email || user?.UserEmail || '')?.toLowerCase().trim() === 'baliji.jeevansaisantosh@movate.com' && (
            <button className={`glass-btn ${activeTab === 'admin' ? 'success' : ''}`} onClick={() => setActiveTab('admin')}>
                ⚙️ System Admin
            </button>
@@ -498,7 +498,7 @@ export default function ManagerDashboard() {
       )}
 
       {/* TAB 4: SUPER ADMIN BULK IMPORT */}
-      {activeTab === 'admin' && user?.Email?.toLowerCase() === 'baliji.jeevansaisantosh@movate.com' && (
+      {activeTab === 'admin' && (user?.Email || user?.UserEmail || '')?.toLowerCase().trim() === 'baliji.jeevansaisantosh@movate.com' && (
          <div style={{ animation: 'fadeIn 0.3s ease-out', maxWidth: '800px', margin: '0 auto', marginBottom: '2rem' }}>
             <div className="glass-panel" style={{ padding: '2rem' }}>
                <h3 style={{ marginBottom: '1rem', color: '#a855f7' }}>Employee Bulk Provisioning System</h3>
