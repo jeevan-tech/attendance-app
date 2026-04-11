@@ -10,7 +10,7 @@ export async function GET(request: Request) {
 
     if (!email) return NextResponse.json({ success: false, message: 'Email required' }, { status: 400 });
 
-    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com'];
+    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com', 'baliji.jeevansaisantosh@movate.com'];
     const filterKey = isManagerFilter ? 'ManagerEmail' : 'AssigneeEmail';
     
     // Mathematically sort so the newest tasks are perfectly rendered at the top of the interface

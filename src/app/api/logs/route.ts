@@ -7,7 +7,7 @@ export async function GET(request: Request) {
     const managerEmail = searchParams.get('managerEmail');
     const userEmail = searchParams.get('userEmail');
 
-    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com'];
+    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com', 'baliji.jeevansaisantosh@movate.com'];
     let query = supabase.from('logs').select('*');
 
     if (managerEmail) {
@@ -35,22 +35,32 @@ export async function POST(request: Request) {
     const { UserEmail, EmployeeName, ManagerEmail, LocationStatus, Selfie, IPAddress } = body;
 
     // SECURITY CHECK: Strictly prevent Dual Check-Ins / Duplicate logs on the backend
-    const today = new Date();
-    const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString();
-    const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59).toISOString();
-
-    const { data: existingLogs, error: findError } = await supabase
+    const { data: recentLogs, error: findError } = await supabase
        .from('logs')
-       .select('id')
+       .select('id, CheckInTime, CheckOutTime')
        .ilike('UserEmail', UserEmail)
-       .gte('CheckInTime', startOfDay)
-       .lte('CheckInTime', endOfDay)
+       .order('CheckInTime', { ascending: false })
        .limit(1);
 
     if (findError) throw findError;
 
-    if (existingLogs && existingLogs.length > 0) {
-       return NextResponse.json({ success: false, message: 'You have already checked in or completed a shift today.' }, { status: 409 });
+    if (recentLogs && recentLogs.length > 0) {
+        const lastLog = recentLogs[0];
+        const now = new Date().getTime();
+
+        if (!lastLog.CheckOutTime) {
+            const checkInTime = new Date(lastLog.CheckInTime).getTime();
+            const diffHours = (now - checkInTime) / 36e5;
+            if (diffHours < 24) {
+               return NextResponse.json({ success: false, message: 'You are currently checked in. Please check out before starting a new shift.' }, { status: 409 });
+            }
+        } else {
+            const checkOutTime = new Date(lastLog.CheckOutTime).getTime();
+            const diffHoursFromOut = (now - checkOutTime) / 36e5;
+            if (diffHoursFromOut < 10) {
+               return NextResponse.json({ success: false, message: 'You have recently completed a shift. Please wait before starting a new shift.' }, { status: 409 });
+            }
+        }
     }
     
     // Inject the exact structure mapping to Postgres schemas

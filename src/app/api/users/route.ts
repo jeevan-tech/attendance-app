@@ -7,7 +7,7 @@ export async function GET(request: Request) {
     const managerEmail = searchParams.get('managerEmail');
     const email = searchParams.get('email');
 
-    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com'];
+    const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com', 'baliji.jeevansaisantosh@movate.com'];
 
     // 1. Manager filtering returning all nested arrays of subordinates
     if (managerEmail) {
