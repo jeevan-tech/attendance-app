@@ -12,7 +12,9 @@ export default function ManagerDashboard() {
   // V2 Specific State Architectures
   const [tasks, setTasks] = useState<any[]>([]);
   const [qnaThreads, setQnaThreads] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin'>('analytics');
+  const [uploadResults, setUploadResults] = useState<any>(null);
+  const [uploading, setUploading] = useState(false);
   
   // V2 Filters
   const [productFilter, setProductFilter] = useState('All');
@@ -252,6 +254,11 @@ export default function ManagerDashboard() {
          <button className={`glass-btn ${activeTab === 'qna' ? 'success' : ''}`} onClick={() => setActiveTab('qna')}>
              💬 Q&A Forum
          </button>
+         {user?.Email === 'baliji.jeevansaisantosh@movate.com' && (
+           <button className={`glass-btn ${activeTab === 'admin' ? 'success' : ''}`} onClick={() => setActiveTab('admin')}>
+               ⚙️ System Admin
+           </button>
+         )}
       </div>
 
       {/* TAB 1: LEGACY ANALYTICS & LOGVIEWER */}
@@ -486,6 +493,95 @@ export default function ManagerDashboard() {
                   onKeyDown={(e) => e.key === 'Enter' && submitQna()}
                />
                <button onClick={submitQna} className="glass-btn success" style={{ padding: '0 2rem' }}>Broadcast</button>
+            </div>
+         </div>
+      )}
+
+      {/* TAB 4: SUPER ADMIN BULK IMPORT */}
+      {activeTab === 'admin' && user?.Email === 'baliji.jeevansaisantosh@movate.com' && (
+         <div style={{ animation: 'fadeIn 0.3s ease-out', maxWidth: '800px', margin: '0 auto', marginBottom: '2rem' }}>
+            <div className="glass-panel" style={{ padding: '2rem' }}>
+               <h3 style={{ marginBottom: '1rem', color: '#a855f7' }}>Employee Bulk Provisioning System</h3>
+               <p style={{ opacity: 0.8, marginBottom: '2rem' }}>Upload an Excel (.xlsx or .xls) file to instantly assign new engineers and shift parameters. Ensure standard columns loosely match Name, Email, Manager Email, Project, and Shift.</p>
+               
+               <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                  <input 
+                    type="file" 
+                    accept=".xlsx, .xls"
+                    className="glass-input" 
+                    onChange={async (e) => {
+                       if (!e.target.files || e.target.files.length === 0) return;
+                       
+                       setUploading(true);
+                       setUploadResults(null);
+                       
+                       const file = e.target.files[0];
+                       const reader = new FileReader();
+
+                       reader.onload = async (evt) => {
+                           try {
+                               const bstr = evt.target?.result;
+                               const wb = xlsx.read(bstr, { type: 'binary' });
+                               const wsname = wb.SheetNames[0];
+                               const ws = wb.Sheets[wsname];
+                               const data = xlsx.utils.sheet_to_json(ws);
+                               
+                               const mappedData = data.map((row: any) => {
+                                  // Normalize casing to confidently capture keys like "Manger Name" or "Employee  Name"
+                                  const getVal = (possibleKeys: string[]) => {
+                                      const key = Object.keys(row).find(k => possibleKeys.some(pK => k.toLowerCase().replace(/\s+/g,'') === pK.toLowerCase().replace(/\s+/g,'')));
+                                      return key ? row[key] : '';
+                                  };
+
+                                  const Title = getVal(['Employee Name', 'EmployeeName', 'Name', 'Title']);
+                                  const UserEmail = getVal(['user email', 'UserEmail', 'Email']);
+                                  const ManagerEmail = getVal(['Manger email', 'Manager Email', 'ManagerEmail', 'Manager']);
+                                  const ProjectName = getVal(['Project Name', 'ProjectName', 'Project']);
+                                  const Shift = getVal(['Shift']) || 'General Shift';
+
+                                  return { Title, UserEmail, ManagerEmail, ProjectName, Shift };
+                               }).filter(r => r.UserEmail);
+
+                               if (mappedData.length === 0) {
+                                  alert('No valid rows with emails found.');
+                                  setUploading(false);
+                                  return;
+                               }
+
+                               const res = await fetch('/api/users/bulk', {
+                                   method: 'POST',
+                                   headers: { 'Content-Type': 'application/json' },
+                                   body: JSON.stringify({ email: user.Email, data: mappedData })
+                               });
+                               
+                               const serverData = await res.json();
+                               
+                               if (serverData.success) {
+                                   setUploadResults(serverData.results);
+                                   fetchData(user.Email);
+                               } else {
+                                   alert('Failed to process bulk upload: ' + serverData.message);
+                               }
+                           } catch (err) {
+                               alert('Error parsing or pushing sheet data.');
+                           } finally {
+                               setUploading(false);
+                           }
+                       };
+                       reader.readAsBinaryString(file);
+                    }}
+                  />
+                  {uploading && <span style={{ color: '#3b82f6', fontWeight: 'bold' }}>Processing Database Push...</span>}
+               </div>
+
+               {uploadResults && (
+                  <div style={{ marginTop: '2rem', padding: '1rem', background: 'rgba(0,0,0,0.3)', borderRadius: '8px' }}>
+                     <h4 style={{ color: 'var(--success-color)', marginBottom: '0.5rem' }}>Network Sync Successful!</h4>
+                     <p>Created: <strong>{uploadResults.created}</strong> new records (Default initialized with 'Movate@123')</p>
+                     <p>Updated: <strong>{uploadResults.updated}</strong> existing records safely.</p>
+                     {uploadResults.failed > 0 && <p style={{ color: 'orange' }}>Failed/Skipped: {uploadResults.failed}</p>}
+                  </div>
+               )}
             </div>
          </div>
       )}

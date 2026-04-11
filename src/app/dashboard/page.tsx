@@ -69,13 +69,31 @@ export default function Dashboard() {
       const res = await fetch(`/api/logs?userEmail=${encodeURIComponent(email)}`);
       const data = await res.json();
       if (data.success && data.logs.length > 0) {
-        const todayStr = new Date().toDateString();
-        const logsToday = data.logs.filter((l: any) => new Date(l.CheckInTime).toDateString() === todayStr);
-        const active = logsToday.find((l: any) => !l.CheckOutTime);
-        const completed = logsToday.find((l: any) => l.CheckOutTime);
+        const sortedLogs = data.logs.sort((a: any, b: any) => new Date(b.CheckInTime).getTime() - new Date(a.CheckInTime).getTime());
+        const mostRecentLog = sortedLogs[0];
+        const now = new Date().getTime();
 
-        setActiveLog(active || null);
-        if (!active && completed) setCompletedLog(completed);
+        if (!mostRecentLog.CheckOutTime) {
+            const checkInTime = new Date(mostRecentLog.CheckInTime).getTime();
+            const diffHours = (now - checkInTime) / 36e5;
+            if (diffHours < 24) {
+               setActiveLog(mostRecentLog);
+               setCompletedLog(null);
+            } else {
+               setActiveLog(null);
+               setCompletedLog(null);
+            }
+        } else {
+            const checkOutTime = new Date(mostRecentLog.CheckOutTime).getTime();
+            const diffHoursFromOut = (now - checkOutTime) / 36e5;
+            if (diffHoursFromOut < 10) {
+               setActiveLog(null);
+               setCompletedLog(mostRecentLog);
+            } else {
+               setActiveLog(null);
+               setCompletedLog(null);
+            }
+        }
       }
     } catch {
        setError("Could not load previous logs.");
