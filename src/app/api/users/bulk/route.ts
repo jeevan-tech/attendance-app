@@ -7,7 +7,7 @@ export async function POST(request: Request) {
     const { email, data } = body;
 
     // Strict validation: Only allow the specific super admin
-    if (!email || email !== 'baliji.jeevansaisantosh@movate.com') {
+    if (!email || email.toLowerCase() !== 'baliji.jeevansaisantosh@movate.com') {
       return NextResponse.json({ success: false, message: 'Unauthorized. Only specific Super Admins can bulk upload.' }, { status: 403 });
     }
 
