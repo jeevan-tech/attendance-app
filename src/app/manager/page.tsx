@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import * as xlsx from 'xlsx';
 
 export default function ManagerDashboard() {
@@ -12,12 +12,19 @@ export default function ManagerDashboard() {
   // V2 Specific State Architectures
   const [tasks, setTasks] = useState<any[]>([]);
   const [qnaThreads, setQnaThreads] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin' | 'insights'>('analytics');
   const [uploadResults, setUploadResults] = useState<any>(null);
   const [uploading, setUploading] = useState(false);
   
+  // Project Insights State
+  const [insights, setInsights] = useState<any[]>([]);
+  const [insightProjectFilter, setInsightProjectFilter] = useState('All');
+  const [insightsUploading, setInsightsUploading] = useState(false);
+  const [insightsUploadResults, setInsightsUploadResults] = useState<any>(null);
+  
   // V2 Filters
   const [productFilter, setProductFilter] = useState('All');
+  const [employeeFilter, setEmployeeFilter] = useState('All');
   
   // V2 Forms
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -49,23 +56,26 @@ export default function ManagerDashboard() {
 
   const fetchData = async (managerEmail: string) => {
     try {
-      // Parallelize extreme network load natively querying 4 PostgreSQL tables simultaneously
-      const [resLogs, resUsers, resTasks, resQna] = await Promise.all([
+      // Parallelize extreme network load natively querying PostgreSQL tables simultaneously
+      const [resLogs, resUsers, resTasks, resQna, resInsights] = await Promise.all([
          fetch(`/api/logs?managerEmail=${encodeURIComponent(managerEmail)}`),
          fetch(`/api/users?managerEmail=${encodeURIComponent(managerEmail)}`),
          fetch(`/api/tasks?email=${encodeURIComponent(managerEmail)}&isManager=true`),
-         fetch(`/api/qna`)
+         fetch(`/api/qna`),
+         fetch(`/api/analytics`)
       ]);
 
       const dataLogs = await resLogs.json();
       const dataUsers = await resUsers.json();
       const dataTasks = await resTasks.json();
       const dataQna = await resQna.json();
+      const dataInsights = await resInsights.json();
 
       if (dataLogs.success) setLogs(dataLogs.logs);
       if (dataUsers.success) setTeamMembers(dataUsers.users);
       if (dataTasks.success) setTasks(dataTasks.tasks);
       if (dataQna.success) setQnaThreads(dataQna.messages);
+      if (dataInsights && dataInsights.success) setInsights(dataInsights.analytics || []);
       
     } finally {
       setLoading(false);
@@ -73,7 +83,7 @@ export default function ManagerDashboard() {
   };
 
   // --- ANALYTICS MODULE ---
-  const currentLogs = logs.filter((log) => {
+  let currentLogs = logs.filter((log) => {
     const checkIn = new Date(log.CheckInTime);
     const now = new Date();
     if (timeframe === 'Today') {
@@ -95,33 +105,51 @@ export default function ManagerDashboard() {
     return true;
   });
 
+  // Apply Granular Employee Filter
+  if (employeeFilter !== 'All') {
+      currentLogs = currentLogs.filter(log => log.UserEmail === employeeFilter);
+  }
+
   const calculateKPIs = () => {
+    // Unique days checked in grouping checkIns by date string
+    const uniqueDays = new Set(currentLogs.map(l => new Date(l.CheckInTime).toDateString())).size;
+    
     const total = currentLogs.length;
     const completedShifts = currentLogs.filter(l => l.CheckOutTime);
+    
+    let officeCount = 0; let homeCount = 0;
+    let officeHours = 0; let homeHours = 0;
     let totalHours = 0;
+    
     completedShifts.forEach(l => {
        const inT = new Date(l.CheckInTime).getTime();
        const outT = new Date(l.CheckOutTime).getTime();
-       totalHours += (outT - inT) / 36e5;
+       const h = (outT - inT) / 36e5;
+       totalHours += h;
+       
+       if (l.LocationStatus === 'Corporate Network') { officeHours += h; officeCount++; }
+       else { homeHours += h; homeCount++; }
     });
+    
+    // Incomplete shifts still count towards the visit tally
+    currentLogs.filter(l => !l.CheckOutTime).forEach(l => {
+       if (l.LocationStatus === 'Corporate Network') officeCount++;
+       else homeCount++;
+    });
+    
     const avgHours = completedShifts.length > 0 ? (totalHours / completedShifts.length).toFixed(1) : '0';
-    return { total, avgHours, completed: completedShifts.length };
+    return { uniqueDays, total, avgHours, completed: completedShifts.length, officeCount, homeCount, officeHours: officeHours.toFixed(1), homeHours: homeHours.toFixed(1) };
   };
 
-  const chartData = (() => {
-    let officeCount = 0;
-    let homeCount = 0;
-    currentLogs.forEach(log => {
-      if (log.LocationStatus === 'Corporate Network') officeCount++;
-      else homeCount++;
-    });
-    return [
-      { name: 'Corporate Network', value: officeCount },
-      { name: 'External Network', value: homeCount }
-    ];
-  })();
+  const KPIs = calculateKPIs();
+
+  const chartData = [
+      { name: 'Corporate Network', value: KPIs.officeCount },
+      { name: 'External Network', value: KPIs.homeCount }
+  ];
 
   const COLORS = ['#a855f7', '#3b82f6'];
+  const TAXONOMY_COLORS = ['#ff7300', '#387908', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 
   const exportExcel = () => {
     const sheetData = currentLogs.map(log => {
@@ -224,9 +252,13 @@ export default function ManagerDashboard() {
     router.push('/');
   };
 
-  // V2 Product Filtering Logic dynamically culling arrays
+  // V2 Product Filtering Logic
   const uniqueProducts = Array.from(new Set(teamMembers.map(m => m.ProjectName).filter(Boolean)));
   const filteredTeam = productFilter === 'All' ? teamMembers : teamMembers.filter(m => m.ProjectName === productFilter);
+
+  // Parse Analytics UI Context
+  const filteredInsights = insightProjectFilter === 'All' ? insights : insights.filter(i => i.project_name === insightProjectFilter);
+  const activeInsight = filteredInsights[0]; // the most recent upload for that filter or latest naturally
 
   if (loading || !user) return <div className="auth-container">Loading...</div>;
 
@@ -244,12 +276,15 @@ export default function ManagerDashboard() {
       </header>
 
       {/* V2 TABBED NAVIGATION BAR */}
-      <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '1rem', marginBottom: '2rem' }}>
+      <div style={{ display: 'flex', gap: '0.8rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '1rem', marginBottom: '2rem', flexWrap: 'wrap' }}>
          <button className={`glass-btn ${activeTab === 'analytics' ? 'success' : ''}`} onClick={() => setActiveTab('analytics')}>
-             📊 Attendance Analytics
+             📊 Attendance Tracker
+         </button>
+         <button className={`glass-btn ${activeTab === 'insights' ? 'success' : ''}`} onClick={() => setActiveTab('insights')}>
+             📈 Visual Analytics
          </button>
          <button className={`glass-btn ${activeTab === 'projects' ? 'success' : ''}`} onClick={() => setActiveTab('projects')}>
-             🚀 Project & Team Board
+             🚀 Project Board
          </button>
          <button className={`glass-btn ${activeTab === 'qna' ? 'success' : ''}`} onClick={() => setActiveTab('qna')}>
              💬 Q&A Forum
@@ -261,97 +296,250 @@ export default function ManagerDashboard() {
          )}
       </div>
 
-      {/* TAB 1: LEGACY ANALYTICS & LOGVIEWER */}
+      {/* TAB 1: LEGACY ANALYTICS & GRANULAR TRACKER */}
       {activeTab === 'analytics' && (
-         <>
+         <div style={{ animation: 'fadeIn 0.3s ease-out' }}>
+          
+          <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap', alignItems: 'center', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px' }}>
+             <div style={{ flex: 1, minWidth: '200px' }}>
+                <label style={{ fontSize: '0.8rem', opacity: 0.8, marginBottom: '0.2rem', display: 'block' }}>Granular Employee Tracker Filter</label>
+                <select className="glass-input" style={{ width: '100%', padding: '0.8rem' }} value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}>
+                    <option value="All">All Reporting Employees</option>
+                    {teamMembers.map(m => <option key={m.UserEmail} value={m.UserEmail}>{m.Title} ({m.UserEmail})</option>)}
+                </select>
+             </div>
+             <div style={{ flex: 1, minWidth: '200px' }}>
+                <label style={{ fontSize: '0.8rem', opacity: 0.8, marginBottom: '0.2rem', display: 'block' }}>Date Range Profile</label>
+                <select className="glass-input" style={{ width: '100%', padding: '0.8rem' }} value={timeframe} onChange={(e) => setTimeframe(e.target.value)}>
+                    <option value="Today">Daily Timeline</option>
+                    <option value="This Week">Weekly Timeline</option>
+                    <option value="This Month">Monthly Timeline</option>
+                    <option value="This Year">Yearly Timeline</option>
+                    <option value="Custom Range">Custom Bounds</option>
+                </select>
+             </div>
+              {timeframe === 'Custom Range' && (
+                  <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', padding: '0.5rem' }}>
+                    <input type="date" className="glass-input" style={{ padding: '0.7rem' }} value={customStart} onChange={e => setCustomStart(e.target.value)} />
+                    <span style={{ opacity: 0.5 }}>to</span>
+                    <input type="date" className="glass-input" style={{ padding: '0.7rem' }} value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
+                  </div>
+              )}
+          </div>
+
           <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+             <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
+                 <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Total Days Active</h4>
+                 <h2 style={{ fontSize: '2.5rem', color: 'var(--primary-hover)', margin: '0.5rem 0 0 0' }}>{KPIs.uniqueDays}</h2>
+                 <p style={{ fontSize: '0.8rem', opacity: 0.6, marginTop: '0.5rem' }}>Distinct Check-in Days</p>
+             </div>
             <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
-                <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Total Records</h4>
-                <h2 style={{ fontSize: '2.5rem', color: 'var(--primary-hover)', margin: '0.5rem 0 0 0' }}>{calculateKPIs().total}</h2>
+                <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Corpo Network Logs</h4>
+                <h2 style={{ fontSize: '2.5rem', color: '#a855f7', margin: '0.5rem 0 0 0' }}>{KPIs.officeCount}</h2>
+                <p style={{ fontSize: '0.8rem', opacity: 0.6, marginTop: '0.5rem' }}>Accruing {KPIs.officeHours} Hrs</p>
             </div>
             <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
-                <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Completed Shifts</h4>
-                <h2 style={{ fontSize: '2.5rem', color: 'var(--success-color)', margin: '0.5rem 0 0 0' }}>{calculateKPIs().completed}</h2>
-            </div>
-            <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
-                <h4 style={{ opacity: 0.8, fontWeight: 500 }}>Average Duration</h4>
-                <h2 style={{ fontSize: '2.5rem', color: '#3b82f6', margin: '0.5rem 0 0 0' }}>{calculateKPIs().avgHours} <span style={{ fontSize: '1rem' }}>hrs</span></h2>
+                <h4 style={{ opacity: 0.8, fontWeight: 500 }}>External Network Logs</h4>
+                <h2 style={{ fontSize: '2.5rem', color: '#3b82f6', margin: '0.5rem 0 0 0' }}>{KPIs.homeCount}</h2>
+                <p style={{ fontSize: '0.8rem', opacity: 0.6, marginTop: '0.5rem' }}>Accruing {KPIs.homeHours} Hrs</p>
             </div>
           </div>
 
           <div className="grid-2">
             <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <h3>Network Distribution</h3>
-                    <select className="glass-input" style={{ width: 'auto', padding: '0.5rem' }} value={timeframe} onChange={(e) => setTimeframe(e.target.value)}>
-                        <option value="Today">Daily</option>
-                        <option value="This Week">Weekly</option>
-                        <option value="This Month">Monthly</option>
-                        <option value="This Year">Yearly</option>
-                        <option value="Custom Range">Custom Date</option>
-                    </select>
-                </div>
-                {timeframe === 'Custom Range' && (
-                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', background: 'rgba(255,255,255,0.05)', padding: '0.5rem', borderRadius: '8px' }}>
-                      <input type="date" className="glass-input" style={{ padding: '0.5rem' }} value={customStart} onChange={e => setCustomStart(e.target.value)} />
-                      <span>to</span>
-                      <input type="date" className="glass-input" style={{ padding: '0.5rem' }} value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
-                    </div>
-                )}
-              </div>
-              <div style={{ height: '300px', width: '100%' }}>
+              <h3 style={{ marginBottom: '1rem' }}>Network Intelligence Ratio</h3>
+              <div style={{ height: '300px', width: '100%', marginBottom: '2rem' }}>
                 <ResponsiveContainer>
                   <PieChart>
-                    <Pie data={chartData} innerRadius={60} outerRadius={100} paddingAngle={5} dataKey="value">
+                    <Pie data={chartData} innerRadius={70} outerRadius={110} paddingAngle={5} dataKey="value">
                       {chartData.map((entry, index) => (<Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />))}
                     </Pie>
-                    <Tooltip contentStyle={{ background: 'rgba(0,0,0,0.8)', border: 'none', borderRadius: '8px' }} />
+                    <Tooltip contentStyle={{ background: 'rgba(0,0,0,0.8)', border: 'none', borderRadius: '8px', color: 'white' }} itemStyle={{ color: 'white' }} />
                     <Legend verticalAlign="bottom" height={36}/>
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <button onClick={exportExcel} className="glass-btn success" style={{ marginTop: 'auto' }}>📥 Download Excel Report</button>
+              <button onClick={exportExcel} className="glass-btn success" style={{ marginTop: 'auto', padding: '1rem' }}>📥 Download Full CSV Report</button>
             </div>
 
-            <div className="glass-panel" style={{ overflowY: 'auto', maxHeight: '500px' }}>
-              <h3 style={{ marginBottom: '1rem' }}>Team Activity ({currentLogs.length})</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                {currentLogs.map(log => (
-                  <div key={log.id} style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', borderLeft: log.ValidShift ? '4px solid var(--success-color)' : '4px solid orange' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <div className="glass-panel" style={{ overflowY: 'auto', maxHeight: '600px', display: 'flex', flexDirection: 'column' }}>
+              <h3 style={{ marginBottom: '1.5rem' }}>Team Activity Intelligence ({currentLogs.length} Events)</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
+                {currentLogs.map(log => {
+                  const checkInDate = new Date(log.CheckInTime);
+                  const checkOutDate = log.CheckOutTime ? new Date(log.CheckOutTime) : null;
+                  const isOvernight = checkOutDate && checkOutDate.getDate() !== checkInDate.getDate();
+
+                  return (
+                  <div key={log.id} style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', borderLeft: log.ValidShift ? '4px solid var(--success-color)' : '4px solid orange', position: 'relative' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                         <div>
-                          <p style={{ fontWeight: 600, color: 'white' }}>{log.EmployeeName}</p>
+                          <p style={{ fontWeight: 600, color: 'white', fontSize: '1.1rem', margin: 0 }}>{log.EmployeeName}</p>
                           <p style={{ fontSize: '0.8rem', opacity: 0.8, marginTop: '0.2rem' }}>
-                            {teamMembers.find(m => m.UserEmail === log.UserEmail)?.ProjectName || ''}
+                            {teamMembers.find(m => m.UserEmail === log.UserEmail)?.ProjectName || 'Root Pool'}
                           </p>
                         </div>
-                        <span style={{ fontSize: '0.8rem', background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.6rem', borderRadius: '12px', height: 'fit-content' }}>
+                        <span style={{ fontSize: '0.8rem', background: log.LocationStatus === 'Corporate Network' ? 'rgba(168,85,247,0.3)' : 'rgba(59,130,246,0.3)', border: `1px solid ${log.LocationStatus === 'Corporate Network' ? '#a855f7' : '#3b82f6'}`, padding: '0.3rem 0.6rem', borderRadius: '12px', height: 'fit-content' }}>
                           {log.LocationStatus}
                         </span>
                       </div>
-                      <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>In: {new Date(log.CheckInTime).toLocaleTimeString()}</p>
-                      <p style={{ fontSize: '0.9rem' }}>Out: {log.CheckOutTime ? new Date(log.CheckOutTime).toLocaleTimeString() : 'Active Shift'}</p>
                       
-                      <div style={{ marginTop: '1rem' }}>
+                      <div style={{ margin: '1rem 0', background: 'rgba(0,0,0,0.2)', padding: '0.8rem', borderRadius: '8px' }}>
+                          <p style={{ fontSize: '0.9rem', margin: '0 0 0.4rem 0' }}>
+                            <span style={{ fontWeight: 'bold', color: 'var(--success-color)' }}>IN:</span> {checkInDate.toLocaleTimeString()} 
+                            <span style={{ opacity: 0.6, fontSize: '0.85rem', marginLeft: '0.5rem' }}>({checkInDate.toLocaleDateString('en-GB')})</span>
+                          </p>
+                          
+                          <p style={{ fontSize: '0.9rem', margin: 0 }}>
+                            <span style={{ fontWeight: 'bold', color: 'rgba(255,255,255,0.7)' }}>OUT:</span> {checkOutDate ? (
+                               <>
+                                 {checkOutDate.toLocaleTimeString()} 
+                                 <span style={{ opacity: 0.6, fontSize: '0.85rem', marginLeft: '0.5rem' }}>({checkOutDate.toLocaleDateString('en-GB')})</span>
+                                 {isOvernight && <span style={{ color: 'orange', fontSize: '0.75rem', marginLeft: '0.8rem', background: 'rgba(255,165,0,0.1)', padding: '0.2rem 0.4rem', borderRadius: '4px', border: '1px solid orange' }}>⏳ Overnight Shift Logic Appended</span>}
+                               </>
+                            ) : <span style={{ fontStyle: 'italic', color: '#3b82f6' }}>Active Stream</span>}
+                          </p>
+                      </div>
+                      
+                      <div>
                         {editingId === log.id ? (
                           <div style={{ display: 'flex', gap: '0.5rem' }}>
-                            <input className="glass-input" style={{ padding: '0.5rem' }} value={commentText} onChange={e => setCommentText(e.target.value)} placeholder="Type comment..." />
-                            <button onClick={() => saveComment(log.id)} className="glass-btn" style={{ padding: '0.5rem 1rem' }}>Save</button>
+                            <input className="glass-input" style={{ padding: '0.5rem' }} value={commentText} onChange={e => setCommentText(e.target.value)} placeholder="Type manager audit remark..." />
+                            <button onClick={() => saveComment(log.id)} className="glass-btn success" style={{ padding: '0.5rem 1rem' }}>Save Note</button>
                           </div>
                         ) : (
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <p style={{ fontSize: '0.9rem', fontStyle: 'italic', opacity: 0.8 }}>{log.ManagerComment ? `Note: ${log.ManagerComment}` : 'No comment'}</p>
-                            <button onClick={() => { setEditingId(log.id); setCommentText(log.ManagerComment); }} className="glass-btn" style={{ padding: '0.3rem 0.8rem', fontSize: '0.8rem' }}>Edit Note</button>
+                            <p style={{ fontSize: '0.85rem', fontStyle: 'italic', opacity: 0.8, margin: 0, padding: log.ManagerComment ? '0.4rem 0.6rem' : '0', background: log.ManagerComment ? 'rgba(255,255,255,0.08)' : 'transparent', borderRadius: '4px' }}>
+                               {log.ManagerComment ? `Audit Note: ${log.ManagerComment}` : ''}
+                            </p>
+                            <button onClick={() => { setEditingId(log.id); setCommentText(log.ManagerComment || ''); }} className="glass-btn" style={{ padding: '0.3rem 0.8rem', fontSize: '0.8rem' }}>Record Audit Note</button>
                           </div>
                         )}
                       </div>
                   </div>
-                ))}
+                )})}
+                {currentLogs.length === 0 && <p style={{ opacity: 0.5, textAlign: 'center', marginTop: '2rem' }}>No telemetry found for parameters.</p>}
               </div>
             </div>
           </div>
-         </>
+         </div>
+      )}
+
+      {/* TAB: VISUAL ANALYTICS */}
+      {activeTab === 'insights' && (
+         <div style={{ animation: 'fadeIn 0.3s ease-out' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px' }}>
+               <div>
+                  <h3 style={{ margin: 0, color: '#00C49F' }}>Data Visualization Matrix</h3>
+                  <p style={{ opacity: 0.7, margin: '0.2rem 0 0 0', fontSize: '0.9rem' }}>Aggregate and inspect macro performance data piped automatically from Admin Excel ingest.</p>
+               </div>
+               <select className="glass-input" style={{ width: '250px', padding: '0.8rem' }} value={insightProjectFilter} onChange={(e) => setInsightProjectFilter(e.target.value)}>
+                   <option value="All">All Projects Raw Form</option>
+                   {Array.from(new Set(insights.map(i => i.project_name))).map(pName => <option key={pName as string} value={pName as string}>{pName as string}</option>)}
+               </select>
+            </div>
+
+            {insights.length === 0 && (
+                <div className="glass-panel" style={{ padding: '3rem', textAlign: 'center' }}>
+                   <p style={{ fontSize: '1.1rem', opacity: 0.7 }}>No Project Insights uploaded yet.</p>
+                   {((user?.Email || user?.UserEmail || '')?.toLowerCase().trim() === 'baliji.jeevansaisantosh@movate.com') && (
+                      <button onClick={() => setActiveTab('admin')} className="glass-btn success" style={{ marginTop: '1rem', padding: '0.8rem 2rem' }}>Go to Uploader</button>
+                   )}
+                </div>
+            )}
+
+            {activeInsight && insights.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                    <div className="grid-2">
+                        {/* TOTAL VOLUME BOX */}
+                        <div className="glass-panel">
+                            <h3>High-Level Volume Metric</h3>
+                            <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '2rem' }}>Summation of overarching task workloads assigned structurally.</p>
+                            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                                {activeInsight.total_volume && Object.keys(activeInsight.total_volume).map((key, idx) => (
+                                    <div key={idx} style={{ padding: '2rem', background: 'rgba(255,255,255,0.05)', borderRadius: '16px', minWidth: '150px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                        <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem', color: Object.values(TAXONOMY_COLORS)[idx % TAXONOMY_COLORS.length] }}>
+                                            {typeof activeInsight.total_volume[key] === 'number' ? '🔥' : '📈'}
+                                        </div>
+                                        <h2 style={{ margin: 0, fontSize: '2.2rem' }}>{activeInsight.total_volume[key]}</h2>
+                                        <span style={{ opacity: 0.7, fontSize: '0.9rem', marginTop: '0.5rem' }}>{key}</span>
+                                    </div>
+                                ))}
+                                {(!activeInsight.total_volume || Object.keys(activeInsight.total_volume).length === 0) && <p style={{ opacity: 0.5 }}>No volume keys parsed from Excel sheet row 1.</p> }
+                            </div>
+                        </div>
+
+                        {/* TAXONOMY DISTRIBUTION */}
+                        <div className="glass-panel">
+                            <h3>Classification Taxonomy</h3>
+                            <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1rem' }}>Task categorization proportions directly extrapolated.</p>
+                            <div style={{ height: '300px', width: '100%' }}>
+                              {activeInsight.taxonomy && activeInsight.taxonomy.length > 0 ? (
+                                <ResponsiveContainer>
+                                  <PieChart>
+                                    <defs>
+                                      {TAXONOMY_COLORS.map((color, index) => (
+                                        <linearGradient key={`grad-${index}`} id={`colorUv-${index}`} x1="0" y1="0" x2="0" y2="1">
+                                          <stop offset="5%" stopColor={color} stopOpacity={1}/>
+                                          <stop offset="95%" stopColor={color} stopOpacity={0.6}/>
+                                        </linearGradient>
+                                      ))}
+                                    </defs>
+                                    <Pie 
+                                       data={activeInsight.taxonomy} dataKey="value" nameKey="name" 
+                                       cx="50%" cy="50%" innerRadius={60} outerRadius={110} 
+                                       label={{ fill: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: 'bold' }} 
+                                       labelLine={{ stroke: 'rgba(255,255,255,0.4)', strokeWidth: 2 }}
+                                       paddingAngle={4}
+                                       stroke="rgba(0,0,0,0)"
+                                       isAnimationActive={true} animationBegin={200} animationDuration={1500} animationEasing="ease-out"
+                                    >
+                                      {activeInsight.taxonomy.map((entry: any, index: number) => (
+                                        <Cell key={`cell-${index}`} fill={`url(#colorUv-${index % TAXONOMY_COLORS.length})`} />
+                                      ))}
+                                    </Pie>
+                                    <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.5)', color: 'white' }} itemStyle={{ fontWeight: 'bold' }} />
+                                    <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle" />
+                                  </PieChart>
+                                </ResponsiveContainer>
+                              ) : <p style={{ opacity: 0.5, textAlign: 'center' }}>Taxonomy matrix arrays undetectable from Excel structure.</p>}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* DEFECT AND PERFORMANCE GRAPH */}
+                    <div className="glass-panel">
+                         <h3>Defect Lifecycle Breakdown</h3>
+                         <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '2rem' }}>Performance pipeline bug detection vs actual assigned resolution counts.</p>
+                         <div style={{ height: '350px', width: '100%' }}>
+                            {activeInsight.defects && activeInsight.defects.length > 0 ? (
+                                <ResponsiveContainer>
+                                   <BarChart data={activeInsight.defects} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                                     <defs>
+                                       <linearGradient id="colorBugs" x1="0" y1="0" x2="0" y2="1">
+                                         <stop offset="5%" stopColor="#ef4444" stopOpacity={0.9}/>
+                                         <stop offset="95%" stopColor="#b91c1c" stopOpacity={0.7}/>
+                                       </linearGradient>
+                                       <linearGradient id="colorRes" x1="0" y1="0" x2="0" y2="1">
+                                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.9}/>
+                                         <stop offset="95%" stopColor="#047857" stopOpacity={0.7}/>
+                                       </linearGradient>
+                                     </defs>
+                                     <CartesianGrid strokeDasharray="4 4" stroke="rgba(255,255,255,0.08)" vertical={false} />
+                                     <XAxis dataKey="name" stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dy={10} />
+                                     <YAxis stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dx={-10} />
+                                     <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.4)', color: 'white' }} />
+                                     <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle" />
+                                     <Bar dataKey="bugs" fill="url(#colorBugs)" name="Bug Count" radius={[6, 6, 0, 0]} isAnimationActive={true} animationBegin={300} animationDuration={1200} />
+                                     <Bar dataKey="resolutions" fill="url(#colorRes)" name="Resolutions Authored" radius={[6, 6, 0, 0]} isAnimationActive={true} animationBegin={600} animationDuration={1200} />
+                                   </BarChart>
+                                </ResponsiveContainer>
+                            ) : <p style={{ opacity: 0.5, textAlign: 'center' }}>Defect/Bug metrics absent structurally from upload.</p>}
+                         </div>
+                    </div>
+                </div>
+            )}
+         </div>
       )}
 
       {/* TAB 2: V2 PROJECT & TEAM BOARD */}
@@ -371,7 +559,6 @@ export default function ManagerDashboard() {
             <h3 style={{ marginBottom: '1.5rem' }}>Interactive Team Board ({filteredTeam.length})</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
               {filteredTeam.map((member, idx) => {
-                 // Identify if this user has requested a shift change actively
                  const shiftRequest = member.ShiftChangeRequest;
                  const activeTasks = tasks.filter(t => t.AssigneeEmail === member.UserEmail && t.Status === 'Pending');
 
@@ -398,7 +585,6 @@ export default function ManagerDashboard() {
                         style={{ padding: '0.8rem', background: shiftRequest?.Status === 'Pending' ? 'rgba(255, 165, 0, 0.1)' : 'rgba(0,0,0,0.3)', borderColor: shiftRequest?.Status === 'Pending' ? 'orange' : '' }}
                         value={member.Shift}
                         onChange={async (e) => {
-                           // If allocating a new shift mathematically wipe their requests.
                            await handleShiftAction(member.UserEmail, 'MANAGER_ASSIGN_SHIFT', { Shift: e.target.value });
                            if (shiftRequest?.Status === 'Pending') await handleShiftAction(member.UserEmail, 'CLEAR_SHIFT_REQUEST');
                         }}
@@ -497,12 +683,14 @@ export default function ManagerDashboard() {
          </div>
       )}
 
-      {/* TAB 4: SUPER ADMIN BULK IMPORT */}
+      {/* TAB 4: SUPER ADMIN BULK IMPORT SYSTEM */}
       {activeTab === 'admin' && (user?.Email || user?.UserEmail || '')?.toLowerCase().trim() === 'baliji.jeevansaisantosh@movate.com' && (
-         <div style={{ animation: 'fadeIn 0.3s ease-out', maxWidth: '800px', margin: '0 auto', marginBottom: '2rem' }}>
+         <div style={{ animation: 'fadeIn 0.3s ease-out', maxWidth: '1000px', margin: '0 auto', marginBottom: '2rem', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+            
+            {/* COMPONENT: BULK USER PROVISIONING */}
             <div className="glass-panel" style={{ padding: '2rem' }}>
-               <h3 style={{ marginBottom: '1rem', color: '#a855f7' }}>Employee Bulk Provisioning System</h3>
-               <p style={{ opacity: 0.8, marginBottom: '2rem' }}>Upload an Excel (.xlsx or .xls) file to instantly assign new engineers and shift parameters. Ensure standard columns loosely match Name, Email, Manager Email, Project, and Shift.</p>
+               <h3 style={{ marginBottom: '1rem', color: '#a855f7' }}>A. Employee User Provisioning Module</h3>
+               <p style={{ opacity: 0.8, marginBottom: '2rem' }}>Upload an Excel (.xlsx/.xls) file mapping core strings: Name, Email, Project, Manager.</p>
                
                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                   <input 
@@ -511,10 +699,7 @@ export default function ManagerDashboard() {
                     className="glass-input" 
                     onChange={async (e) => {
                        if (!e.target.files || e.target.files.length === 0) return;
-                       
-                       setUploading(true);
-                       setUploadResults(null);
-                       
+                       setUploading(true); setUploadResults(null);
                        const file = e.target.files[0];
                        const reader = new FileReader();
 
@@ -527,7 +712,6 @@ export default function ManagerDashboard() {
                                const data = xlsx.utils.sheet_to_json(ws);
                                
                                const mappedData = data.map((row: any) => {
-                                  // Normalize casing to confidently capture keys like "Manger Name" or "Employee  Name"
                                   const getVal = (possibleKeys: string[]) => {
                                       const key = Object.keys(row).find(k => possibleKeys.some(pK => k.toLowerCase().replace(/\s+/g,'') === pK.toLowerCase().replace(/\s+/g,'')));
                                       return key ? row[key] : '';
@@ -543,9 +727,7 @@ export default function ManagerDashboard() {
                                }).filter(r => r.UserEmail);
 
                                if (mappedData.length === 0) {
-                                  alert('No valid rows with emails found.');
-                                  setUploading(false);
-                                  return;
+                                  alert('No valid user columns logic detected in sheet.'); setUploading(false); return;
                                }
 
                                const res = await fetch('/api/users/bulk', {
@@ -555,34 +737,151 @@ export default function ManagerDashboard() {
                                });
                                
                                const serverData = await res.json();
-                               
                                if (serverData.success) {
                                    setUploadResults(serverData.results);
                                    fetchData(user.Email);
-                               } else {
-                                   alert('Failed to process bulk upload: ' + serverData.message);
-                               }
-                           } catch (err) {
-                               alert('Error parsing or pushing sheet data.');
-                           } finally {
-                               setUploading(false);
-                           }
+                               } else { alert('Failed push: ' + serverData.message); }
+                           } catch (err) { alert('Error unmarshaling XLS data.'); } finally { setUploading(false); }
                        };
                        reader.readAsBinaryString(file);
                     }}
                   />
-                  {uploading && <span style={{ color: '#3b82f6', fontWeight: 'bold' }}>Processing Database Push...</span>}
+                  {uploading && <span style={{ color: '#3b82f6', fontWeight: 'bold' }}>Executing User Import Sync...</span>}
                </div>
 
                {uploadResults && (
                   <div style={{ marginTop: '2rem', padding: '1rem', background: 'rgba(0,0,0,0.3)', borderRadius: '8px' }}>
-                     <h4 style={{ color: 'var(--success-color)', marginBottom: '0.5rem' }}>Network Sync Successful!</h4>
-                     <p>Created: <strong>{uploadResults.created}</strong> new records (Default initialized with 'Movate@123')</p>
-                     <p>Updated: <strong>{uploadResults.updated}</strong> existing records safely.</p>
-                     {uploadResults.failed > 0 && <p style={{ color: 'orange' }}>Failed/Skipped: {uploadResults.failed}</p>}
+                     <h4 style={{ color: 'var(--success-color)', marginBottom: '0.5rem' }}>Users Registered Successfully!</h4>
+                     <p>Created: <strong>{uploadResults.created}</strong> new records.</p>
+                     <p>Updated: <strong>{uploadResults.updated}</strong> existing records dynamically.</p>
                   </div>
                )}
             </div>
+
+            {/* COMPONENT: VISUAL ANALYTICS EXCEL PARSER */}
+            <div className="glass-panel" style={{ padding: '2rem', border: '1px solid rgba(0, 196, 159, 0.4)' }}>
+               <h3 style={{ marginBottom: '1rem', color: '#00C49F' }}>B. Dynamic Project Insights Uploader</h3>
+               <p style={{ opacity: 0.8, marginBottom: '2rem' }}>Push project analytics macros. This algorithm automatically groups by Excel Sheet Names (as Project Identifiers), parsing Total Volume, Taxonomy, and Defect charts via row aggregations globally.</p>
+               
+               <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                  <input 
+                    type="file" 
+                    accept=".xlsx, .xls"
+                    className="glass-input" 
+                    onChange={async (e) => {
+                       if (!e.target.files || e.target.files.length === 0) return;
+                       setInsightsUploading(true); setInsightsUploadResults(null);
+                       const file = e.target.files[0];
+                       const reader = new FileReader();
+
+                       reader.onload = async (evt) => {
+                           try {
+                               const bstr = evt.target?.result;
+                               const wb = xlsx.read(bstr, { type: 'binary' });
+                               
+                               let totalInsertedCount = 0;
+                               
+                               // Loop over all sheets universally mapping to UI
+                               for (const sheetName of wb.SheetNames) {
+                                   const ws = wb.Sheets[sheetName];
+                                   const rawRows: any[] = xlsx.utils.sheet_to_json(ws, { header: 1 }) || [];
+                                   
+                                   // Attempt heuristics to find the 3 core logical blocks
+                                   let total_volume: any = {};
+                                   let taxonomy: any[] = [];
+                                   let defects: any[] = [];
+                                   
+                                   // Very robust heuristic block loop
+                                   for (let r=0; r<rawRows.length; r++) {
+                                       const rowArr = rawRows[r];
+                                       if (!rowArr || rowArr.length === 0) continue;
+                                       
+                                       const firstCell = String(rowArr[0] || '').toLowerCase() || '';
+                                       
+                                       // 1. Total Volume Heuristic (Assuming keys in col0, values in col1)
+                                       if (firstCell.includes('volume') || firstCell.includes('total load') || firstCell.includes('ticket')) {
+                                           if (typeof rowArr[1] === 'number') {
+                                               total_volume[rowArr[0]] = rowArr[1];
+                                           }
+                                           continue;
+                                       }
+                                       // Global Volume mapping if row0 sets specific single headers
+                                       if (r===0 || r===1) {
+                                           rowArr.forEach((colStr:any, cIdx:number) => {
+                                               if (typeof colStr === 'string' && (colStr.toLowerCase().includes('total') || colStr.toLowerCase().includes('volume'))) {
+                                                   if (rawRows[r+1] && rawRows[r+1][cIdx]) {
+                                                      total_volume[colStr] = typeof rawRows[r+1][cIdx] === 'number' ? rawRows[r+1][cIdx] : parseInt(rawRows[r+1][cIdx]) || 0;
+                                                   }
+                                               }
+                                           });
+                                       }
+                                       
+                                       // 2. Taxonomy Array Heuristic
+                                       if (firstCell === 'taxonomy' || firstCell === 'category' || firstCell === 'task type') {
+                                           let checkRow = r+1;
+                                           while (checkRow < rawRows.length && rawRows[checkRow] && rawRows[checkRow][0]) {
+                                               const name = rawRows[checkRow][0];
+                                               const value = parseInt(rawRows[checkRow][1]) || 0;
+                                               if (value > 0) taxonomy.push({ name, value });
+                                               checkRow++;
+                                           }
+                                           r = checkRow; // skip past
+                                           continue;
+                                       }
+                                       
+                                       // 3. Defect/Performance Array Heuristic
+                                       if (firstCell.includes('bug') || firstCell.includes('defect') || firstCell.includes('performance') || rowArr.join(' ').toLowerCase().includes('resolution')) {
+                                           let checkRow = r+1;
+                                           while (checkRow < rawRows.length && rawRows[checkRow] && rawRows[checkRow][0]) {
+                                               // Suppose col0 = Name, col1 = Bugs/Defects, col2 = Resolutions
+                                               const name = String(rawRows[checkRow][0]);
+                                               if (!name || name === 'undefined') break;
+                                               const bugs = parseInt(rawRows[checkRow][1]) || parseInt(rawRows[checkRow][2]) || 0;
+                                               const resolutions = parseInt(rawRows[checkRow][2]) || parseInt(rawRows[checkRow][3]) || parseInt(rawRows[checkRow][1]) || 0;
+                                               
+                                               defects.push({ name, bugs, resolutions });
+                                               checkRow++;
+                                           }
+                                           r = checkRow; 
+                                           continue;
+                                       }
+                                   }
+
+                                   // Payload structure targeting `/api/analytics`
+                                   const payload = {
+                                       project_name: sheetName,
+                                       total_volume,
+                                       taxonomy,
+                                       defects
+                                   };
+                                   
+                                   // Post natively to analytics API endpoint to route properly to Postgres JSONB natively
+                                   await fetch('/api/analytics', {
+                                       method: 'POST',
+                                       headers: { 'Content-Type': 'application/json' },
+                                       body: JSON.stringify({ payload })
+                                   });
+                                   totalInsertedCount++;
+                               }
+                               setInsightsUploadResults({ sheetsProcessed: totalInsertedCount });
+                               // Refresh active arrays immediately
+                               fetchData(user.Email);
+                           } catch (err) { alert('Error unmarshaling multi-sheet Analytics XLS logic.'); console.error(err); } finally { setInsightsUploading(false); }
+                       };
+                       reader.readAsBinaryString(file);
+                    }}
+                  />
+                  {insightsUploading && <span style={{ color: '#00C49F', fontWeight: 'bold' }}>Executing Macro Parsing...</span>}
+               </div>
+
+               {insightsUploadResults && (
+                  <div style={{ marginTop: '2rem', padding: '1rem', background: 'rgba(0,0,0,0.3)', borderRadius: '8px' }}>
+                     <h4 style={{ color: 'var(--success-color)', marginBottom: '0.5rem' }}>Insights Successfully Generated!</h4>
+                     <p>Mapped <strong>{insightsUploadResults.sheetsProcessed}</strong> explicit Excel sheets mapped universally to discrete projects into visualizations.</p>
+                  </div>
+               )}
+            </div>
+            
          </div>
       )}
 
