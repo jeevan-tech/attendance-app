@@ -6,9 +6,10 @@ import path from 'path';
 const FALLBACK_FILE = path.join(process.cwd(), 'analytics-fallback.json');
 
 export async function GET(request: Request) {
+  let projectName: string | null = null;
   try {
     const { searchParams } = new URL(request.url);
-    const projectName = searchParams.get('project');
+    projectName = searchParams.get('project');
 
     let query = supabase.from('project_analytics').select('*').order('uploaded_at', { ascending: false });
     if (projectName && projectName !== 'All') {
@@ -36,9 +37,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  let payload: any = null;
   try {
     const body = await request.json();
-    const { payload } = body;
+    payload = body.payload;
 
     const { data, error } = await supabase
        .from('project_analytics')
