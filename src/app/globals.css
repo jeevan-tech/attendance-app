@@ -119,6 +119,7 @@ h1 {
   margin-bottom: 1rem;
   background: linear-gradient(to right, #fff, #d8b4fe);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
