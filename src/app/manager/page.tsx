@@ -791,58 +791,81 @@ export default function ManagerDashboard() {
                                    let taxonomy: any[] = [];
                                    let defects: any[] = [];
                                    
-                                   // Very robust heuristic block loop
+                                   // Very robust heuristic block loop custom-trained for specific Table headers
                                    for (let r=0; r<rawRows.length; r++) {
                                        const rowArr = rawRows[r];
                                        if (!rowArr || rowArr.length === 0) continue;
                                        
-                                       const firstCell = String(rowArr[0] || '').toLowerCase() || '';
+                                       const rowStr = rowArr.join(' ').toLowerCase();
                                        
-                                       // 1. Total Volume Heuristic (Assuming keys in col0, values in col1)
-                                       if (firstCell.includes('volume') || firstCell.includes('total load') || firstCell.includes('ticket')) {
-                                           if (typeof rowArr[1] === 'number') {
-                                               total_volume[rowArr[0]] = rowArr[1];
+                                       // 1. Total Volume Heuristic (Table 1)
+                                       if (rowStr.includes('total no bugs') || rowStr.includes('routed to dev') || rowStr.includes('handled by pc')) {
+                                           if (rawRows[r+1]) {
+                                               rowArr.forEach((colStr: any, cIdx: number) => {
+                                                  const cName = String(colStr || '').trim();
+                                                  if (cName && (cName.toLowerCase().includes('total') || cName.toLowerCase().includes('team'))) {
+                                                      const val = rawRows[r+1][cIdx];
+                                                      total_volume[cName] = typeof val === 'number' ? val : (parseInt(val) || 0);
+                                                  }
+                                               });
                                            }
+                                           r++; // Skip the next row since we processed it
                                            continue;
                                        }
-                                       // Global Volume mapping if row0 sets specific single headers
-                                       if (r===0 || r===1) {
-                                           rowArr.forEach((colStr:any, cIdx:number) => {
-                                               if (typeof colStr === 'string' && (colStr.toLowerCase().includes('total') || colStr.toLowerCase().includes('volume'))) {
-                                                   if (rawRows[r+1] && rawRows[r+1][cIdx]) {
-                                                      total_volume[colStr] = typeof rawRows[r+1][cIdx] === 'number' ? rawRows[r+1][cIdx] : parseInt(rawRows[r+1][cIdx]) || 0;
-                                                   }
-                                               }
-                                           });
-                                       }
                                        
-                                       // 2. Taxonomy Array Heuristic
-                                       if (firstCell === 'taxonomy' || firstCell === 'category' || firstCell === 'task type') {
+                                       // 2. Taxonomy Array Heuristic (Table 2)
+                                       if (rowStr.includes('issue category') || rowStr.includes('taxonomy')) {
                                            let checkRow = r+1;
-                                           while (checkRow < rawRows.length && rawRows[checkRow] && rawRows[checkRow][0]) {
-                                               const name = rawRows[checkRow][0];
-                                               const value = parseInt(rawRows[checkRow][1]) || 0;
+                                           let categoryIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('category') || String(c).toLowerCase().includes('taxonomy'));
+                                           let countIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('counta') || String(c).toLowerCase().includes('bugid'));
+                                           
+                                           if (categoryIdx === -1) categoryIdx = 0;
+                                           if (countIdx === -1) countIdx = 1;
+                                       
+                                           while (checkRow < rawRows.length && rawRows[checkRow] && rawRows[checkRow][categoryIdx]) {
+                                               const name = String(rawRows[checkRow][categoryIdx]);
+                                               if (name.toLowerCase().includes('grand total')) break;
+                                               const value = parseInt(rawRows[checkRow][countIdx]) || 0;
                                                if (value > 0) taxonomy.push({ name, value });
                                                checkRow++;
                                            }
-                                           r = checkRow; // skip past
+                                           r = checkRow;
                                            continue;
                                        }
                                        
-                                       // 3. Defect/Performance Array Heuristic
-                                       if (firstCell.includes('bug') || firstCell.includes('defect') || firstCell.includes('performance') || rowArr.join(' ').toLowerCase().includes('resolution')) {
+                                       // 3. Defect/Performance Array Heuristic (Table 3)
+                                       if (rowStr.includes('addressed by') || rowStr.includes('count of bug') || rowStr.includes('date')) {
                                            let checkRow = r+1;
-                                           while (checkRow < rawRows.length && rawRows[checkRow] && rawRows[checkRow][0]) {
-                                               // Suppose col0 = Name, col1 = Bugs/Defects, col2 = Resolutions
-                                               const name = String(rawRows[checkRow][0]);
-                                               if (!name || name === 'undefined') break;
-                                               const bugs = parseInt(rawRows[checkRow][1]) || parseInt(rawRows[checkRow][2]) || 0;
-                                               const resolutions = parseInt(rawRows[checkRow][2]) || parseInt(rawRows[checkRow][3]) || parseInt(rawRows[checkRow][1]) || 0;
+                                           
+                                           let dateIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('date'));
+                                           let addressedIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('addressed'));
+                                           let countIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('count'));
+                                           
+                                           if (dateIdx === -1) dateIdx = 0;
+                                           if (addressedIdx === -1) addressedIdx = 1;
+                                           if (countIdx === -1) countIdx = 2;
+                                       
+                                           while (checkRow < rawRows.length && rawRows[checkRow]) {
+                                               let rawDate = rawRows[checkRow][dateIdx];
+                                               let addressedName = String(rawRows[checkRow][addressedIdx] || '');
                                                
-                                               defects.push({ name, bugs, resolutions });
+                                               if (addressedName.toLowerCase().includes('grand total') || String(rawDate).toLowerCase().includes('grand total')) break;
+                                               if (!rawDate && !addressedName) { checkRow++; continue; }
+                                               
+                                               // Excel numeric date normalization! (Converting values like 46084 to Date strings)
+                                               if (typeof rawDate === 'number' && rawDate > 40000) {
+                                                   rawDate = new Date(Math.round((rawDate - 25569) * 86400 * 1000)).toLocaleDateString('en-GB');
+                                               }
+                                               
+                                               const finalName = addressedName ? `${rawDate ? rawDate + ' | ' : ''}${addressedName}` : String(rawDate);
+                                               const bugs = parseInt(rawRows[checkRow][countIdx]) || parseInt(rawRows[checkRow][addressedIdx + 1]) || 0;
+                                               
+                                               if (bugs > 0) {
+                                                  defects.push({ name: finalName, bugs: bugs, resolutions: bugs });
+                                               }
                                                checkRow++;
                                            }
-                                           r = checkRow; 
+                                           r = checkRow;
                                            continue;
                                        }
                                    }
