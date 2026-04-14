@@ -27,6 +27,8 @@ export default function ManagerDashboard() {
   const [employeeFilter, setEmployeeFilter] = useState('All');
   
   // V2 Forms
+  const [insightTimeFilter, setInsightTimeFilter] = useState('All');
+  const [insightEmployeeFilter, setInsightEmployeeFilter] = useState('All');
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [qnaMessage, setQnaMessage] = useState('');
   const [taskMenuOpenFor, setTaskMenuOpenFor] = useState<string | null>(null);
@@ -428,15 +430,25 @@ export default function ManagerDashboard() {
       {/* TAB: VISUAL ANALYTICS */}
       {activeTab === 'insights' && (
          <div style={{ animation: 'fadeIn 0.3s ease-out' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px', flexWrap: 'wrap', gap: '1rem' }}>
                <div>
                   <h3 style={{ margin: 0, color: '#00C49F' }}>Data Visualization Matrix</h3>
                   <p style={{ opacity: 0.7, margin: '0.2rem 0 0 0', fontSize: '0.9rem' }}>Aggregate and inspect macro performance data piped automatically from Admin Excel ingest.</p>
                </div>
-               <select className="glass-input" style={{ width: '250px', padding: '0.8rem' }} value={insightProjectFilter} onChange={(e) => setInsightProjectFilter(e.target.value)}>
-                   <option value="All">All Projects Raw Form</option>
-                   {Array.from(new Set(insights.map(i => i.project_name))).map(pName => <option key={pName as string} value={pName as string}>{pName as string}</option>)}
-               </select>
+               <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                   <select className="glass-input" style={{ width: '180px', padding: '0.8rem' }} value={insightTimeFilter} onChange={(e) => setInsightTimeFilter(e.target.value)}>
+                       <option value="All">All Months</option>
+                       {Array.from(new Set(activeInsight?.defects?.map((d:any) => d.month).filter(Boolean))).map(m => <option key={m as string} value={m as string}>{m as string}</option>)}
+                   </select>
+                   <select className="glass-input" style={{ width: '180px', padding: '0.8rem' }} value={insightEmployeeFilter} onChange={(e) => setInsightEmployeeFilter(e.target.value)}>
+                       <option value="All">All Personnel</option>
+                       {Array.from(new Set(activeInsight?.defects?.map((d:any) => d.employee).filter(Boolean))).map(emp => <option key={emp as string} value={emp as string}>{emp as string}</option>)}
+                   </select>
+                   <select className="glass-input" style={{ width: '180px', padding: '0.8rem', borderColor: '#00C49F' }} value={insightProjectFilter} onChange={(e) => setInsightProjectFilter(e.target.value)}>
+                       <option value="All">All Projects</option>
+                       {Array.from(new Set(insights.map(i => i.project_name))).map(pName => <option key={pName as string} value={pName as string}>{pName as string}</option>)}
+                   </select>
+               </div>
             </div>
 
             {insights.length === 0 && (
@@ -456,16 +468,33 @@ export default function ManagerDashboard() {
                             <h3>High-Level Volume Metric</h3>
                             <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '2rem' }}>Summation of overarching task workloads assigned structurally.</p>
                             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-                                {activeInsight.total_volume && Object.keys(activeInsight.total_volume).map((key, idx) => (
-                                    <div key={idx} style={{ padding: '2rem', background: 'rgba(255,255,255,0.05)', borderRadius: '16px', minWidth: '150px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                        <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem', color: Object.values(TAXONOMY_COLORS)[idx % TAXONOMY_COLORS.length] }}>
-                                            {typeof activeInsight.total_volume[key] === 'number' ? '🔥' : '📈'}
+                                {(() => {
+                                    const filteredVolumeArr = Array.isArray(activeInsight.total_volume) 
+                                        ? activeInsight.total_volume.filter((v:any) => insightTimeFilter === 'All' || v.month === insightTimeFilter) 
+                                        : [];
+                                        
+                                    const aggregatedStats: any = {};
+                                    filteredVolumeArr.forEach((v:any) => {
+                                        Object.keys(v.stats || {}).forEach(k => {
+                                            aggregatedStats[k] = (aggregatedStats[k] || 0) + v.stats[k];
+                                        });
+                                    });
+                                    
+                                    // Fallback for legacy JSONB objects previously uploaded before the table 1 fix
+                                    const activeStats = Object.keys(aggregatedStats).length > 0 ? aggregatedStats : (!Array.isArray(activeInsight.total_volume) ? activeInsight.total_volume : {});
+                                    
+                                    const keys = Object.keys(activeStats || {});
+                                    if (keys.length === 0) return <p style={{ opacity: 0.5 }}>No volume keys parsed from Excel sheet matching filter.</p>;
+                                    return keys.map((key, idx) => (
+                                        <div key={idx} style={{ padding: '2rem', background: 'rgba(255,255,255,0.05)', borderRadius: '16px', minWidth: '150px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                            <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem', color: Object.values(TAXONOMY_COLORS)[idx % TAXONOMY_COLORS.length] }}>
+                                                {typeof activeStats[key] === 'number' ? '🔥' : '📈'}
+                                            </div>
+                                            <h2 style={{ margin: 0, fontSize: '2.2rem' }}>{activeStats[key]}</h2>
+                                            <span style={{ opacity: 0.7, fontSize: '0.9rem', marginTop: '0.5rem', textAlign: 'center' }}>{key}</span>
                                         </div>
-                                        <h2 style={{ margin: 0, fontSize: '2.2rem' }}>{activeInsight.total_volume[key]}</h2>
-                                        <span style={{ opacity: 0.7, fontSize: '0.9rem', marginTop: '0.5rem' }}>{key}</span>
-                                    </div>
-                                ))}
-                                {(!activeInsight.total_volume || Object.keys(activeInsight.total_volume).length === 0) && <p style={{ opacity: 0.5 }}>No volume keys parsed from Excel sheet row 1.</p> }
+                                    ));
+                                })()}
                             </div>
                         </div>
 
@@ -473,36 +502,42 @@ export default function ManagerDashboard() {
                         <div className="glass-panel">
                             <h3>Classification Taxonomy</h3>
                             <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1rem' }}>Task categorization proportions directly extrapolated.</p>
-                            <div style={{ height: '300px', width: '100%' }}>
-                              {activeInsight.taxonomy && activeInsight.taxonomy.length > 0 ? (
-                                <ResponsiveContainer>
-                                  <PieChart>
-                                    <defs>
-                                      {TAXONOMY_COLORS.map((color, index) => (
-                                        <linearGradient key={`grad-${index}`} id={`colorUv-${index}`} x1="0" y1="0" x2="0" y2="1">
-                                          <stop offset="5%" stopColor={color} stopOpacity={1}/>
-                                          <stop offset="95%" stopColor={color} stopOpacity={0.6}/>
-                                        </linearGradient>
-                                      ))}
-                                    </defs>
-                                    <Pie 
-                                       data={activeInsight.taxonomy} dataKey="value" nameKey="name" 
-                                       cx="50%" cy="50%" innerRadius={60} outerRadius={110} 
-                                       label={{ fill: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: 'bold' }} 
-                                       labelLine={{ stroke: 'rgba(255,255,255,0.4)', strokeWidth: 2 }}
-                                       paddingAngle={4}
-                                       stroke="rgba(0,0,0,0)"
-                                       isAnimationActive={true} animationBegin={200} animationDuration={1500} animationEasing="ease-out"
-                                    >
-                                      {activeInsight.taxonomy.map((entry: any, index: number) => (
-                                        <Cell key={`cell-${index}`} fill={`url(#colorUv-${index % TAXONOMY_COLORS.length})`} />
-                                      ))}
-                                    </Pie>
-                                    <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.5)', color: 'white' }} itemStyle={{ fontWeight: 'bold' }} />
-                                    <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle" />
-                                  </PieChart>
-                                </ResponsiveContainer>
-                              ) : <p style={{ opacity: 0.5, textAlign: 'center' }}>Taxonomy matrix arrays undetectable from Excel structure.</p>}
+                            <div style={{ height: '350px', width: '100%', paddingTop: '1rem' }}>
+                              {(() => {
+                                const taxonomyArr = activeInsight.taxonomy?.filter((t:any) => insightTimeFilter === 'All' || String(t.month).includes(insightTimeFilter) || t.month === 'All' || !t.month) || [];
+                                if (taxonomyArr.length > 0) {
+                                  return (
+                                    <ResponsiveContainer>
+                                      <PieChart>
+                                        <defs>
+                                          {TAXONOMY_COLORS.map((color, index) => (
+                                            <linearGradient key={`grad-${index}`} id={`colorUv-${index}`} x1="0" y1="0" x2="0" y2="1">
+                                              <stop offset="5%" stopColor={color} stopOpacity={1}/>
+                                              <stop offset="95%" stopColor={color} stopOpacity={0.6}/>
+                                            </linearGradient>
+                                          ))}
+                                        </defs>
+                                        <Pie 
+                                           data={taxonomyArr} dataKey="value" nameKey="name" 
+                                           cx="50%" cy="40%" innerRadius={40} outerRadius={80} 
+                                           label={{ fill: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 'bold' }} 
+                                           labelLine={{ stroke: 'rgba(255,255,255,0.4)', strokeWidth: 1 }}
+                                           paddingAngle={4}
+                                           stroke="rgba(0,0,0,0)"
+                                           isAnimationActive={true} animationBegin={200} animationDuration={1500} animationEasing="ease-out"
+                                        >
+                                          {taxonomyArr.map((entry: any, index: number) => (
+                                            <Cell key={`cell-${index}`} fill={`url(#colorUv-${index % TAXONOMY_COLORS.length})`} />
+                                          ))}
+                                        </Pie>
+                                        <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.5)', color: 'white' }} itemStyle={{ fontWeight: 'bold' }} />
+                                        <Legend wrapperStyle={{ paddingTop: '10px', fontSize: '0.8rem' }} iconType="circle" />
+                                      </PieChart>
+                                    </ResponsiveContainer>
+                                  );
+                                }
+                                return <p style={{ opacity: 0.5, textAlign: 'center' }}>Taxonomy matrix arrays undetectable from Excel structure.</p>;
+                              })()}
                             </div>
                         </div>
                     </div>
@@ -512,29 +547,43 @@ export default function ManagerDashboard() {
                          <h3>Defect Lifecycle Breakdown</h3>
                          <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '2rem' }}>Performance pipeline bug detection vs actual assigned resolution counts.</p>
                          <div style={{ height: '350px', width: '100%' }}>
-                            {activeInsight.defects && activeInsight.defects.length > 0 ? (
-                                <ResponsiveContainer>
-                                   <BarChart data={activeInsight.defects} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                                     <defs>
-                                       <linearGradient id="colorBugs" x1="0" y1="0" x2="0" y2="1">
-                                         <stop offset="5%" stopColor="#ef4444" stopOpacity={0.9}/>
-                                         <stop offset="95%" stopColor="#b91c1c" stopOpacity={0.7}/>
-                                       </linearGradient>
-                                       <linearGradient id="colorRes" x1="0" y1="0" x2="0" y2="1">
-                                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.9}/>
-                                         <stop offset="95%" stopColor="#047857" stopOpacity={0.7}/>
-                                       </linearGradient>
-                                     </defs>
-                                     <CartesianGrid strokeDasharray="4 4" stroke="rgba(255,255,255,0.08)" vertical={false} />
-                                     <XAxis dataKey="name" stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dy={10} />
-                                     <YAxis stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dx={-10} />
-                                     <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.4)', color: 'white' }} />
-                                     <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle" />
-                                     <Bar dataKey="bugs" fill="url(#colorBugs)" name="Bug Count" radius={[6, 6, 0, 0]} isAnimationActive={true} animationBegin={300} animationDuration={1200} />
-                                     <Bar dataKey="resolutions" fill="url(#colorRes)" name="Resolutions Authored" radius={[6, 6, 0, 0]} isAnimationActive={true} animationBegin={600} animationDuration={1200} />
-                                   </BarChart>
-                                </ResponsiveContainer>
-                            ) : <p style={{ opacity: 0.5, textAlign: 'center' }}>Defect/Bug metrics absent structurally from upload.</p>}
+                            {(() => {
+                               const defectArr = activeInsight.defects?.filter((d:any) => {
+                                  const matchMonth = insightTimeFilter === 'All' || d.month === insightTimeFilter;
+                                  const matchEmp = insightEmployeeFilter === 'All' || d.employee === insightEmployeeFilter;
+                                  return matchMonth && matchEmp;
+                               }) || [];
+                               
+                               if (defectArr.length > 0) {
+                                   return (
+                                       <ResponsiveContainer>
+                                          <BarChart data={defectArr} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                                            <defs>
+                                              <linearGradient id="colorBugs" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="#ef4444" stopOpacity={0.9}/>
+                                                <stop offset="95%" stopColor="#b91c1c" stopOpacity={0.7}/>
+                                              </linearGradient>
+                                              <linearGradient id="colorRes" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="#10b981" stopOpacity={0.9}/>
+                                                <stop offset="95%" stopColor="#047857" stopOpacity={0.7}/>
+                                              </linearGradient>
+                                            </defs>
+                                            <CartesianGrid strokeDasharray="4 4" stroke="rgba(255,255,255,0.08)" vertical={false} />
+                                            <XAxis dataKey="name" stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dy={10} tick={{fontSize: 10}} />
+                                            <YAxis stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dx={-10} />
+                                            <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.4)', color: 'white' }} />
+                                            <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle" />
+                                            <Bar dataKey="bugs" fill="url(#colorBugs)" name="Bug Count" radius={[6, 6, 0, 0]} isAnimationActive={true} animationBegin={300} animationDuration={1200} />
+                                            {/* We only render resolution if it's different to prevent overlapping bars natively */}
+                                            {defectArr.some((d:any) => d.resolutions && d.resolutions !== d.bugs) && (
+                                                <Bar dataKey="resolutions" fill="url(#colorRes)" name="Resolutions Authored" radius={[6, 6, 0, 0]} isAnimationActive={true} animationBegin={600} animationDuration={1200} />
+                                            )}
+                                          </BarChart>
+                                       </ResponsiveContainer>
+                                   );
+                               }
+                               return <p style={{ opacity: 0.5, textAlign: 'center' }}>Defect/Bug metrics absent structurally from upload or removed via filter.</p>;
+                            })()}
                          </div>
                     </div>
                 </div>
@@ -787,7 +836,7 @@ export default function ManagerDashboard() {
                                    const rawRows: any[] = xlsx.utils.sheet_to_json(ws, { header: 1 }) || [];
                                    
                                    // Attempt heuristics to find the 3 core logical blocks
-                                   let total_volume: any = {};
+                                   let total_volume: any[] = [];
                                    let taxonomy: any[] = [];
                                    let defects: any[] = [];
                                    
@@ -800,16 +849,28 @@ export default function ManagerDashboard() {
                                        
                                        // 1. Total Volume Heuristic (Table 1)
                                        if (rowStr.includes('total no bugs') || rowStr.includes('routed to dev') || rowStr.includes('handled by pc')) {
-                                           if (rawRows[r+1]) {
+                                           let checkRow = r+1;
+                                           let monthIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('month') || String(c).toLowerCase().includes('date') || String(c).toLowerCase().includes('week'));
+                                           if (monthIdx === -1) monthIdx = 0; // Default first col
+                                           
+                                           while (checkRow < rawRows.length && rawRows[checkRow]) {
+                                               const statsRow = rawRows[checkRow];
+                                               const monthName = String(statsRow[monthIdx] || '');
+                                               if (!monthName || monthName.toLowerCase().includes('grand total') || String(statsRow[monthIdx + 1] || '').toLowerCase().includes('category')) break;
+                                               
+                                               let statsObj: any = {};
                                                rowArr.forEach((colStr: any, cIdx: number) => {
                                                   const cName = String(colStr || '').trim();
-                                                  if (cName && (cName.toLowerCase().includes('total') || cName.toLowerCase().includes('team'))) {
-                                                      const val = rawRows[r+1][cIdx];
-                                                      total_volume[cName] = typeof val === 'number' ? val : (parseInt(val) || 0);
+                                                  if (cName && cName.toLowerCase() !== 'month' && cName.toLowerCase() !== 'date') {
+                                                      const val = statsRow[cIdx];
+                                                      statsObj[cName] = typeof val === 'number' ? val : (parseInt(val) || 0);
                                                   }
                                                });
+                                               
+                                               total_volume.push({ month: monthName, stats: statsObj });
+                                               checkRow++;
                                            }
-                                           r++; // Skip the next row since we processed it
+                                           r = checkRow;
                                            continue;
                                        }
                                        
@@ -818,15 +879,19 @@ export default function ManagerDashboard() {
                                            let checkRow = r+1;
                                            let categoryIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('category') || String(c).toLowerCase().includes('taxonomy'));
                                            let countIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('counta') || String(c).toLowerCase().includes('bugid'));
+                                           let monthIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('month') || String(c).toLowerCase().includes('date'));
                                            
                                            if (categoryIdx === -1) categoryIdx = 0;
                                            if (countIdx === -1) countIdx = 1;
                                        
-                                           while (checkRow < rawRows.length && rawRows[checkRow] && rawRows[checkRow][categoryIdx]) {
-                                               const name = String(rawRows[checkRow][categoryIdx]);
-                                               if (name.toLowerCase().includes('grand total')) break;
-                                               const value = parseInt(rawRows[checkRow][countIdx]) || 0;
-                                               if (value > 0) taxonomy.push({ name, value });
+                                           while (checkRow < rawRows.length && rawRows[checkRow]) {
+                                               const name = String(rawRows[checkRow][categoryIdx] || '');
+                                               if (!name || name.toLowerCase().includes('grand total') || name.toLowerCase().includes('count of bug')) break;
+                                               
+                                               const value = parseInt(rawRows[checkRow][countIdx]) || parseInt(rawRows[checkRow][categoryIdx + 1]) || 0;
+                                               const monthString = monthIdx !== -1 ? String(rawRows[checkRow][monthIdx] || '') : 'All';
+                                               
+                                               if (value > 0) taxonomy.push({ name, value, month: monthString });
                                                checkRow++;
                                            }
                                            r = checkRow;
@@ -852,16 +917,23 @@ export default function ManagerDashboard() {
                                                if (addressedName.toLowerCase().includes('grand total') || String(rawDate).toLowerCase().includes('grand total')) break;
                                                if (!rawDate && !addressedName) { checkRow++; continue; }
                                                
-                                               // Excel numeric date normalization! (Converting values like 46084 to Date strings)
+                                               // Excel numeric date normalization!
+                                               let jsDate = null;
                                                if (typeof rawDate === 'number' && rawDate > 40000) {
-                                                   rawDate = new Date(Math.round((rawDate - 25569) * 86400 * 1000)).toLocaleDateString('en-GB');
+                                                   jsDate = new Date(Math.round((rawDate - 25569) * 86400 * 1000));
+                                               } else if (typeof rawDate === 'string' && !isNaN(Date.parse(rawDate))) {
+                                                   jsDate = new Date(rawDate);
                                                }
                                                
-                                               const finalName = addressedName ? `${rawDate ? rawDate + ' | ' : ''}${addressedName}` : String(rawDate);
+                                               // We normalize custom months for filtering logic natively
+                                               const monthString = jsDate && !isNaN(jsDate.getTime()) ? jsDate.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : 'All';
+                                               const cleanDate = jsDate && !isNaN(jsDate.getTime()) ? jsDate.toLocaleDateString('en-GB') : String(rawDate || '');
+                                               
+                                               const finalName = addressedName ? `${cleanDate ? cleanDate + ' | ' : ''}${addressedName}` : String(cleanDate);
                                                const bugs = parseInt(rawRows[checkRow][countIdx]) || parseInt(rawRows[checkRow][addressedIdx + 1]) || 0;
                                                
                                                if (bugs > 0) {
-                                                  defects.push({ name: finalName, bugs: bugs, resolutions: bugs });
+                                                  defects.push({ name: finalName, bugs: bugs, resolutions: bugs, month: monthString, employee: addressedName });
                                                }
                                                checkRow++;
                                            }
