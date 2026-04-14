@@ -29,6 +29,7 @@ export default function ManagerDashboard() {
   // V2 Forms
   const [insightTimeFilter, setInsightTimeFilter] = useState('All');
   const [insightEmployeeFilter, setInsightEmployeeFilter] = useState('All');
+  const [defectDateFilter, setDefectDateFilter] = useState('All');
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [qnaMessage, setQnaMessage] = useState('');
   const [taskMenuOpenFor, setTaskMenuOpenFor] = useState<string | null>(null);
@@ -542,16 +543,27 @@ export default function ManagerDashboard() {
                         </div>
                     </div>
 
-                    {/* DEFECT AND PERFORMANCE GRAPH */}
+                     {/* DEFECT AND PERFORMANCE GRAPH */}
                     <div className="glass-panel">
-                         <h3>Defect Lifecycle Breakdown</h3>
-                         <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '2rem' }}>Performance pipeline bug detection vs actual assigned resolution counts.</p>
+                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
+                             <div>
+                               <h3 style={{ margin: 0 }}>Defect Lifecycle Breakdown</h3>
+                               <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: '0.2rem 0 0 0' }}>Performance pipeline bug detection vs actual assigned resolution counts.</p>
+                             </div>
+                             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                                 <select className="glass-input" style={{ width: '150px', padding: '0.6rem', fontSize: '0.9rem' }} value={defectDateFilter} onChange={(e) => setDefectDateFilter(e.target.value)}>
+                                     <option value="All">All Dates</option>
+                                     {Array.from(new Set(activeInsight?.defects?.map((d:any) => d.date).filter(Boolean))).map(d => <option key={d as string} value={d as string}>{d as string}</option>)}
+                                 </select>
+                             </div>
+                         </div>
                          <div style={{ height: '350px', width: '100%' }}>
                             {(() => {
                                const defectArr = activeInsight.defects?.filter((d:any) => {
                                   const matchMonth = insightTimeFilter === 'All' || d.month === insightTimeFilter;
                                   const matchEmp = insightEmployeeFilter === 'All' || d.employee === insightEmployeeFilter;
-                                  return matchMonth && matchEmp;
+                                  const matchDate = defectDateFilter === 'All' || d.date === defectDateFilter;
+                                  return matchMonth && matchEmp && matchDate;
                                }) || [];
                                
                                if (defectArr.length > 0) {
@@ -569,7 +581,7 @@ export default function ManagerDashboard() {
                                               </linearGradient>
                                             </defs>
                                             <CartesianGrid strokeDasharray="4 4" stroke="rgba(255,255,255,0.08)" vertical={false} />
-                                            <XAxis dataKey="name" stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dy={10} tick={{fontSize: 10}} />
+                                            <XAxis dataKey={insightEmployeeFilter !== 'All' ? "date" : "name"} stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dy={10} tick={{fontSize: 10}} />
                                             <YAxis stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dx={-10} />
                                             <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.4)', color: 'white' }} />
                                             <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle" />
@@ -933,7 +945,7 @@ export default function ManagerDashboard() {
                                                const bugs = parseInt(rawRows[checkRow][countIdx]) || parseInt(rawRows[checkRow][addressedIdx + 1]) || 0;
                                                
                                                if (bugs > 0) {
-                                                  defects.push({ name: finalName, bugs: bugs, resolutions: bugs, month: monthString, employee: addressedName });
+                                                  defects.push({ name: finalName, date: cleanDate, bugs: bugs, resolutions: bugs, month: monthString, employee: addressedName });
                                                }
                                                checkRow++;
                                            }
