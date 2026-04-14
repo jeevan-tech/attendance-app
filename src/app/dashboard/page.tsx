@@ -183,11 +183,24 @@ export default function Dashboard() {
         setError("Camera access requires a secure connection (HTTPS) or localhost.");
         return;
       }
-      if (videoRef.current && videoRef.current.srcObject) return; // Prevent double stream in strict mode
       
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+      // Actively clear specific detached streams that trigger the "black box" fault
+      if (videoRef.current && videoRef.current.srcObject) {
+         const existingStream = videoRef.current.srcObject as MediaStream;
+         existingStream.getTracks().forEach(t => t.stop());
+         videoRef.current.srcObject = null;
+      }
+      
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
       if (videoRef.current) {
          videoRef.current.srcObject = stream;
+         // Explicitly fire playback to prevent iOS/Safari mounting black stream faults natively
+         videoRef.current.onloadedmetadata = () => {
+             videoRef.current?.play().catch(e => console.error("Camera playback violation:", e));
+         };
+         
+         // Clear any previous camera errors now that it succeeded
+         setError('');
       }
     } catch (err: any) { 
        console.error("Camera error:", err);
@@ -414,8 +427,17 @@ export default function Dashboard() {
             </>
           )}
 
-          {error && <p style={{ color: 'var(--danger-color)' }}>{error}</p>}
-          {message && <p style={{ color: 'var(--success-color)' }}>{message}</p>}
+          {error && (
+             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.8rem', marginTop: '1rem' }}>
+                <p style={{ color: 'var(--danger-color)', margin: 0 }}>{error}</p>
+                {(error.toLowerCase().includes('camera') || error.toLowerCase().includes('cam')) && (
+                   <button onClick={startCamera} className="glass-btn" style={{ padding: '0.4rem 1.2rem', fontSize: '0.9rem', borderColor: 'orange', color: 'orange' }}>
+                      ⚙️ Retry Webcam Access
+                   </button>
+                )}
+             </div>
+          )}
+          {message && <p style={{ color: 'var(--success-color)', marginTop: '1rem' }}>{message}</p>}
         </div>
       </div>
 
