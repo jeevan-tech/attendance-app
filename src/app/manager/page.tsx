@@ -774,17 +774,21 @@ export default function ManagerDashboard() {
                                
                                const mappedData = data.map((row: any) => {
                                   const getVal = (possibleKeys: string[]) => {
-                                      const key = Object.keys(row).find(k => possibleKeys.some(pK => k.toLowerCase().replace(/\s+/g,'') === pK.toLowerCase().replace(/\s+/g,'')));
+                                      const key = Object.keys(row).find(k => possibleKeys.some(pK => k.toLowerCase().replace(/\s+/g,'').replace(/\./g,'') === pK.toLowerCase().replace(/\s+/g,'').replace(/\./g,'')));
                                       return key ? row[key] : '';
                                   };
 
-                                  const Title = getVal(['Employee Name', 'EmployeeName', 'Name', 'Title']);
-                                  const UserEmail = getVal(['user email', 'UserEmail', 'Email']);
-                                  const ManagerEmail = getVal(['Manger email', 'Manager Email', 'ManagerEmail', 'Manager']);
+                                  const Title = getVal(['Emp. Name', 'Emp Name', 'Employee Name', 'EmployeeName', 'Name', 'Title']);
+                                  const UserEmail = getVal(['User emails', 'user email', 'UserEmail', 'Email']);
+                                  const ManagerEmail = getVal(['Manager Email', 'Manger email', 'ManagerEmail', 'Manager']);
                                   const ProjectName = getVal(['Project Name', 'ProjectName', 'Project']);
                                   const Shift = getVal(['Shift']) || 'General Shift';
+                                  
+                                  // As requested, if the user explicitly provided Manager Name but not email, we can capture it or pass it.
+                                  const ManagerName = getVal(['Manager Name', 'ManagerName']);
+                                  const FinalManagerEmail = ManagerEmail || ManagerName || '';
 
-                                  return { Title, UserEmail, ManagerEmail, ProjectName, Shift };
+                                  return { Title, UserEmail, ManagerEmail: FinalManagerEmail, ProjectName, Shift };
                                }).filter(r => r.UserEmail);
 
                                if (mappedData.length === 0) {
