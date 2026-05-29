@@ -26,6 +26,7 @@ export default function ManagerDashboard() {
   const [productFilter, setProductFilter] = useState('All');
   const [employeeFilter, setEmployeeFilter] = useState('All');
   const [attendanceProjectFilter, setAttendanceProjectFilter] = useState('All');
+  const [rosterProjectFilter, setRosterProjectFilter] = useState('All');
   
   // V2 Forms
   const [insightTimeFilter, setInsightTimeFilter] = useState('All');
@@ -88,16 +89,22 @@ export default function ManagerDashboard() {
 
   // --- ANALYTICS MODULE ---
   let currentLogs = logs.filter((log) => {
+    if (!log.CheckInTime) return false;
     const checkIn = new Date(log.CheckInTime);
     const now = new Date();
+    
+    // Normalize to calendar dates in local time to prevent timezone mismatch
+    const checkInDate = new Date(checkIn.getFullYear(), checkIn.getMonth(), checkIn.getDate());
+    const nowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
     if (timeframe === 'Today') {
-       return checkIn.toDateString() === now.toDateString();
+       return checkInDate.getTime() === nowDate.getTime();
     } else if (timeframe === 'This Week') {
-       const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-       return checkIn >= weekAgo;
+       const weekAgo = new Date(nowDate.getTime() - 7 * 24 * 60 * 60 * 1000);
+       return checkInDate >= weekAgo;
     } else if (timeframe === 'Past 1.5 Weeks') {
-       const periodAgo = new Date(now.getTime() - 11 * 24 * 60 * 60 * 1000);
-       return checkIn >= periodAgo;
+       const periodAgo = new Date(nowDate.getTime() - 11 * 24 * 60 * 60 * 1000);
+       return checkInDate >= periodAgo;
     } else if (timeframe === 'This Month') {
        return checkIn.getMonth() === now.getMonth() && checkIn.getFullYear() === now.getFullYear();
     } else if (timeframe === 'This Year') {
@@ -112,15 +119,15 @@ export default function ManagerDashboard() {
     return true;
   });
 
-  // Apply Granular Employee Filter
+  // Apply Granular Employee Filter with case insensitivity
   if (employeeFilter !== 'All') {
-      currentLogs = currentLogs.filter(log => log.UserEmail === employeeFilter);
+      currentLogs = currentLogs.filter(log => log.UserEmail?.toLowerCase().trim() === employeeFilter.toLowerCase().trim());
   }
 
-  // Apply Granular Project Filter for Attendance Tracker
+  // Apply Granular Project Filter for Attendance Tracker with case insensitivity
   if (attendanceProjectFilter !== 'All') {
       currentLogs = currentLogs.filter(log => {
-          const u = teamMembers.find(m => m.UserEmail === log.UserEmail);
+          const u = teamMembers.find(m => m.UserEmail?.toLowerCase().trim() === log.UserEmail?.toLowerCase().trim());
           return u?.ProjectName === attendanceProjectFilter;
       });
   }
@@ -1029,11 +1036,24 @@ export default function ManagerDashboard() {
 
       {/* TAB 5: PROJECT ROSTER MATRIX */}
       {activeTab === 'roster' && (
-         <div style={{ animation: 'fadeIn 0.3s ease-out', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px', flexWrap: 'wrap', gap: '1rem' }}>
+         <div style={{ animation: 'fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1)', display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
+            
+            {/* Top Interactive Banner */}
+            <div style={{ 
+               display: 'flex', 
+               justifyContent: 'space-between', 
+               alignItems: 'center', 
+               background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.01) 100%)', 
+               padding: '2rem', 
+               borderRadius: '16px', 
+               border: '1px solid rgba(255,255,255,0.08)',
+               boxShadow: '0 20px 40px rgba(0,0,0,0.3)',
+               flexWrap: 'wrap', 
+               gap: '1.5rem' 
+            }}>
                <div>
-                  <h3 style={{ margin: 0, color: 'var(--primary-hover)' }}>📅 Project Roster Matrix</h3>
-                  <p style={{ opacity: 0.7, margin: '0.2rem 0 0 0', fontSize: '0.9rem' }}>Comprehensive shift overview grouped by team and project lines.</p>
+                  <h2 style={{ margin: 0, background: 'linear-gradient(135deg, #a855f7 0%, #3b82f6 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontWeight: 800, fontSize: '1.8rem' }}>📅 Project Roster Matrix</h2>
+                  <p style={{ opacity: 0.7, margin: '0.4rem 0 0 0', fontSize: '0.95rem' }}>Comprehensive shift overview grouped by team, project lines, and live counters.</p>
                </div>
                <button 
                  onClick={() => {
@@ -1050,114 +1070,296 @@ export default function ManagerDashboard() {
                    xlsx.writeFile(workbook, `Project_Roster_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.xlsx`);
                  }} 
                  className="glass-btn success" 
-                 style={{ padding: '0.8rem 1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                 style={{ 
+                    padding: '0.8rem 1.8rem', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    gap: '0.6rem',
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    boxShadow: '0 4px 15px rgba(16, 185, 129, 0.3)',
+                    borderRadius: '12px',
+                    fontWeight: 'bold',
+                    transition: 'transform 0.2s ease'
+                 }}
+                 onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.03)'}
+                 onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
                >
                  <span>📥</span> Export Roster Excel
                </button>
             </div>
 
+            {/* Premium Project Selector Pills */}
+            <div>
+               <label style={{ fontSize: '0.85rem', opacity: 0.6, letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '0.8rem', display: 'block', fontWeight: 'bold' }}>Filter Roster By Project</label>
+               <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', paddingBottom: '0.5rem' }}>
+                  <button 
+                     onClick={() => setRosterProjectFilter('All')} 
+                     className="glass-btn"
+                     style={{
+                       padding: '0.6rem 1.4rem',
+                       borderRadius: '30px',
+                       fontWeight: 'bold',
+                       fontSize: '0.9rem',
+                       background: rosterProjectFilter === 'All' ? 'linear-gradient(135deg, #a855f7 0%, #3b82f6 100%)' : 'rgba(255,255,255,0.04)',
+                       color: 'white',
+                       border: '1px solid rgba(255,255,255,0.1)',
+                       boxShadow: rosterProjectFilter === 'All' ? '0 0 20px rgba(59, 130, 246, 0.4)' : 'none',
+                       transition: 'all 0.3s ease',
+                       transform: rosterProjectFilter === 'All' ? 'scale(1.05)' : 'none'
+                     }}
+                  >
+                     🌐 All Projects
+                  </button>
+                  {uniqueProducts.map(proj => (
+                     <button 
+                        key={proj}
+                        onClick={() => setRosterProjectFilter(proj)} 
+                        className="glass-btn"
+                        style={{
+                          padding: '0.6rem 1.4rem',
+                          borderRadius: '30px',
+                          fontWeight: 'bold',
+                          fontSize: '0.9rem',
+                          background: rosterProjectFilter === proj ? 'linear-gradient(135deg, #10b981 0%, #3b82f6 100%)' : 'rgba(255,255,255,0.04)',
+                          color: 'white',
+                          border: '1px solid rgba(255,255,255,0.1)',
+                          boxShadow: rosterProjectFilter === proj ? '0 0 20px rgba(16, 185, 129, 0.4)' : 'none',
+                          transition: 'all 0.3s ease',
+                          transform: rosterProjectFilter === proj ? 'scale(1.05)' : 'none'
+                        }}
+                     >
+                        🚀 {proj}
+                     </button>
+                  ))}
+               </div>
+            </div>
+
             {/* Shift Summary KPI Counters */}
-            <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+            <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.2rem' }}>
                {(() => {
+                  const filteredMembers = rosterProjectFilter === 'All' 
+                     ? teamMembers 
+                     : teamMembers.filter(m => m.ProjectName === rosterProjectFilter);
+
                   const shiftCounts: any = {};
-                  teamMembers.forEach(m => {
+                  filteredMembers.forEach(m => {
                      const s = m.Shift || 'General Shift';
                      shiftCounts[s] = (shiftCounts[s] || 0) + 1;
                   });
-                  return Object.keys(shiftCounts).map(shiftName => {
+
+                  const activeShifts = Object.keys(shiftCounts).sort();
+                  if (activeShifts.length === 0) return <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.9rem', gridColumn: '1/-1', textAlign: 'center' }}>No shifts recorded for this selection.</div>;
+
+                  return activeShifts.map(shiftName => {
                      let color = '#3b82f6';
-                     if (shiftName.includes('Morning')) color = '#10b981';
-                     else if (shiftName.includes('Afternoon')) color = '#f97316';
-                     else if (shiftName.includes('Night')) color = '#a855f7';
+                     let grad = 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(59, 130, 246, 0.02) 100%)';
+                     if (shiftName.includes('Morning')) {
+                        color = '#10b981';
+                        grad = 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(16, 185, 129, 0.02) 100%)';
+                     } else if (shiftName.includes('Afternoon')) {
+                        color = '#f97316';
+                        grad = 'linear-gradient(135deg, rgba(249, 115, 22, 0.1) 0%, rgba(249, 115, 22, 0.02) 100%)';
+                     } else if (shiftName.includes('Night')) {
+                        color = '#a855f7';
+                        grad = 'linear-gradient(135deg, rgba(168, 85, 247, 0.1) 0%, rgba(168, 85, 247, 0.02) 100%)';
+                     }
                      
                      return (
-                        <div key={shiftName} className="glass-panel" style={{ padding: '1.2rem', textAlign: 'center', borderTop: `4px solid ${color}` }}>
-                           <h4 style={{ opacity: 0.8, fontWeight: 500, fontSize: '0.9rem', margin: 0 }}>{shiftName}</h4>
-                           <h2 style={{ fontSize: '2rem', color: color, margin: '0.5rem 0 0 0' }}>{shiftCounts[shiftName]}</h2>
+                        <div 
+                           key={shiftName} 
+                           className="glass-panel" 
+                           style={{ 
+                              padding: '1.5rem', 
+                              textAlign: 'center', 
+                              borderTop: `4px solid ${color}`,
+                              background: grad,
+                              borderRadius: '12px',
+                              boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
+                              transition: 'all 0.3s ease'
+                           }}
+                        >
+                           <h4 style={{ opacity: 0.7, fontWeight: 600, fontSize: '0.85rem', letterSpacing: '0.5px', textTransform: 'uppercase', margin: 0 }}>{shiftName}</h4>
+                           <h2 style={{ fontSize: '2.5rem', color: color, fontWeight: 800, margin: '0.6rem 0 0 0', textShadow: `0 0 10px ${color}33` }}>
+                              {shiftCounts[shiftName]}
+                           </h2>
                         </div>
                      );
                   });
                })()}
             </div>
 
-            {/* Group members by project */}
+            {/* Premium Team Profile Cards Grid */}
             {(() => {
-               const grouped: { [key: string]: any[] } = {};
-               teamMembers.forEach(m => {
-                  const p = m.ProjectName || 'Unassigned Projects';
-                  if (!grouped[p]) grouped[p] = [];
-                  grouped[p].push(m);
-               });
+               const filteredMembers = rosterProjectFilter === 'All' 
+                  ? teamMembers 
+                  : teamMembers.filter(m => m.ProjectName === rosterProjectFilter);
 
-               const projects = Object.keys(grouped).sort();
-
-               if (projects.length === 0) {
-                  return <p style={{ opacity: 0.5, textAlign: 'center', marginTop: '2rem' }}>No team members found.</p>;
+               if (filteredMembers.length === 0) {
+                  return (
+                     <div className="glass-panel" style={{ padding: '3rem', textAlign: 'center', borderRadius: '16px' }}>
+                        <span style={{ fontSize: '3rem', display: 'block', marginBottom: '1rem' }}>🔍</span>
+                        <h4 style={{ opacity: 0.8, margin: 0 }}>No Team Members Found</h4>
+                        <p style={{ opacity: 0.5, fontSize: '0.9rem', margin: '0.5rem 0 0 0' }}>There are currently no members mapped to this project selection.</p>
+                     </div>
+                  );
                }
 
                return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-                     {projects.map(proj => {
-                        const members = grouped[proj];
-                        return (
-                           <div key={proj} className="glass-panel" style={{ padding: '1.5rem' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem' }}>
-                                 <h3 style={{ margin: 0, color: 'var(--primary-hover)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                    🚀 {proj} <span style={{ fontSize: '0.8rem', background: 'rgba(255,255,255,0.1)', padding: '0.2rem 0.6rem', borderRadius: '20px', color: 'white', fontWeight: 'normal' }}>{members.length} Members</span>
-                                 </h3>
-                              </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
+                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <h3 style={{ margin: 0, fontWeight: 700, fontSize: '1.3rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                           👥 Active Roster Profiles <span style={{ fontSize: '0.85rem', background: 'rgba(255,255,255,0.08)', padding: '0.2rem 0.7rem', borderRadius: '20px', color: 'white', fontWeight: 600 }}>{filteredMembers.length} Members</span>
+                        </h3>
+                     </div>
 
-                              <div style={{ overflowX: 'auto' }}>
-                                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                                    <thead>
-                                       <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.7, fontSize: '0.9rem' }}>
-                                          <th style={{ padding: '0.8rem' }}>Employee Name</th>
-                                          <th style={{ padding: '0.8rem' }}>Email Address</th>
-                                          <th style={{ padding: '0.8rem' }}>Shift Allocation</th>
-                                          <th style={{ padding: '0.8rem' }}>Direct Manager</th>
-                                       </tr>
-                                    </thead>
-                                    <tbody>
-                                       {members.map((m, mIdx) => {
-                                          const s = m.Shift || 'General Shift';
-                                          let badgeStyle: React.CSSProperties = {
-                                             display: 'inline-block',
-                                             padding: '0.3rem 0.6rem',
-                                             borderRadius: '20px',
-                                             fontSize: '0.8rem',
-                                             fontWeight: 'bold'
-                                          };
-                                          
-                                          if (s.includes('Morning')) {
-                                             badgeStyle = { ...badgeStyle, background: 'rgba(16, 185, 129, 0.2)', color: '#10b981', border: '1px solid #10b981' };
-                                          } else if (s.includes('Afternoon')) {
-                                             badgeStyle = { ...badgeStyle, background: 'rgba(249, 115, 22, 0.2)', color: '#f97316', border: '1px solid #f97316' };
-                                          } else if (s.includes('Night')) {
-                                             badgeStyle = { ...badgeStyle, background: 'rgba(168, 85, 247, 0.2)', color: '#a855f7', border: '1px solid #a855f7' };
-                                          } else {
-                                             badgeStyle = { ...badgeStyle, background: 'rgba(59, 130, 246, 0.2)', color: '#3b82f6', border: '1px solid #3b82f6' };
-                                          }
+                     <div style={{ 
+                        display: 'grid', 
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', 
+                        gap: '1.5rem', 
+                        animation: 'fadeIn 0.5s ease-out' 
+                     }}>
+                        {filteredMembers.map((m, mIdx) => {
+                           const s = m.Shift || 'General Shift';
+                           let badgeBg = 'rgba(59, 130, 246, 0.15)';
+                           let badgeColor = '#3b82f6';
+                           let badgeBorder = 'rgba(59, 130, 246, 0.4)';
+                           let glowColor = 'rgba(59, 130, 246, 0.2)';
+                           let icon = '📅';
+                           let avatarGrad = 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)';
+                           
+                           if (s.includes('Morning')) {
+                              badgeBg = 'rgba(16, 185, 129, 0.15)';
+                              badgeColor = '#10b981';
+                              badgeBorder = 'rgba(16, 185, 129, 0.4)';
+                              glowColor = 'rgba(16, 185, 129, 0.2)';
+                              icon = '☀️';
+                              avatarGrad = 'linear-gradient(135deg, #10b981 0%, #047857 100%)';
+                           } else if (s.includes('Afternoon')) {
+                              badgeBg = 'rgba(249, 115, 22, 0.15)';
+                              badgeColor = '#f97316';
+                              badgeBorder = 'rgba(249, 115, 22, 0.4)';
+                              glowColor = 'rgba(249, 115, 22, 0.2)';
+                              icon = '🌇';
+                              avatarGrad = 'linear-gradient(135deg, #f97316 0%, #c2410c 100%)';
+                           } else if (s.includes('Night')) {
+                              badgeBg = 'rgba(168, 85, 247, 0.15)';
+                              badgeColor = '#a855f7';
+                              badgeBorder = 'rgba(168, 85, 247, 0.4)';
+                              glowColor = 'rgba(168, 85, 247, 0.2)';
+                              icon = '🌙';
+                              avatarGrad = 'linear-gradient(135deg, #a855f7 0%, #7e22ce 100%)';
+                           }
 
-                                          return (
-                                             <tr key={mIdx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: '0.95rem' }}>
-                                                <td style={{ padding: '0.8rem', fontWeight: 600 }}>{m.Title}</td>
-                                                <td style={{ padding: '0.8rem', opacity: 0.8 }}>{m.UserEmail}</td>
-                                                <td style={{ padding: '0.8rem' }}>
-                                                   <span style={badgeStyle}>
-                                                      {s.includes('Morning') ? '☀️ ' : s.includes('Afternoon') ? '🌇 ' : s.includes('Night') ? '🌙 ' : '📅 '}
-                                                      {s}
-                                                   </span>
-                                                </td>
-                                                <td style={{ padding: '0.8rem', opacity: 0.7, fontSize: '0.85rem' }}>{m.ManagerEmail || 'N/A'}</td>
-                                             </tr>
-                                          );
-                                       })}
-                                    </tbody>
-                                 </table>
+                           const initials = m.Title 
+                              ? m.Title.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase() 
+                              : 'EE';
+
+                           return (
+                              <div 
+                                 key={mIdx} 
+                                 className="glass-panel" 
+                                 style={{ 
+                                    padding: '1.5rem', 
+                                    borderRadius: '16px', 
+                                    boxShadow: `0 8px 32px 0 rgba(0,0,0,0.37), 0 0 10px ${glowColor}`, 
+                                    border: `1px solid rgba(255,255,255,0.06)`, 
+                                    display: 'flex', 
+                                    flexDirection: 'column', 
+                                    gap: '1.2rem',
+                                    position: 'relative',
+                                    overflow: 'hidden',
+                                    transition: 'transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.3s ease, border-color 0.3s ease'
+                                 }}
+                                 onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = 'translateY(-6px)';
+                                    e.currentTarget.style.boxShadow = `0 15px 45px 0 rgba(0,0,0,0.5), 0 0 25px ${glowColor}`;
+                                    e.currentTarget.style.borderColor = badgeColor;
+                                 }}
+                                 onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = 'translateY(0)';
+                                    e.currentTarget.style.boxShadow = `0 8px 32px 0 rgba(0,0,0,0.37), 0 0 10px ${glowColor}`;
+                                    e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)';
+                                 }}
+                              >
+                                 {/* Glowing subtle background glow pattern */}
+                                 <div style={{ 
+                                    position: 'absolute', 
+                                    top: '-20%', 
+                                    right: '-20%', 
+                                    width: '100px', 
+                                    height: '100px', 
+                                    background: badgeColor, 
+                                    filter: 'blur(45px)', 
+                                    opacity: 0.1, 
+                                    borderRadius: '50%',
+                                    pointerEvents: 'none'
+                                 }} />
+
+                                 {/* Profile Row */}
+                                 <div style={{ display: 'flex', alignItems: 'center', gap: '1.2rem' }}>
+                                    <div style={{ 
+                                       width: '52px', 
+                                       height: '52px', 
+                                       borderRadius: '50%', 
+                                       background: avatarGrad, 
+                                       display: 'flex', 
+                                       alignItems: 'center', 
+                                       justifyContent: 'center', 
+                                       color: 'white', 
+                                       fontWeight: 800, 
+                                       fontSize: '1.1rem',
+                                       boxShadow: '0 4px 15px rgba(0,0,0,0.4)',
+                                       border: '1px solid rgba(255,255,255,0.1)'
+                                    }}>
+                                       {initials}
+                                    </div>
+                                    <div style={{ flex: 1, overflow: 'hidden' }}>
+                                       <h4 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'white', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                                          {m.Title}
+                                       </h4>
+                                       <span style={{ 
+                                          display: 'inline-flex', 
+                                          alignItems: 'center', 
+                                          gap: '0.35rem', 
+                                          padding: '0.25rem 0.7rem', 
+                                          borderRadius: '30px', 
+                                          fontSize: '0.75rem', 
+                                          fontWeight: 800, 
+                                          background: badgeBg, 
+                                          color: badgeColor, 
+                                          border: `1px solid ${badgeBorder}`,
+                                          marginTop: '0.4rem',
+                                          textTransform: 'uppercase',
+                                          letterSpacing: '0.3px'
+                                       }}>
+                                          {icon} {s}
+                                       </span>
+                                    </div>
+                                 </div>
+
+                                 {/* Sleek Stats divider */}
+                                 <div style={{ height: '1px', background: 'linear-gradient(90deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%)' }} />
+
+                                 {/* Detailed Metadata fields */}
+                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', fontSize: '0.85rem', opacity: 0.9 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                                       <span style={{ fontSize: '1rem' }}>📧</span>
+                                       <span style={{ color: 'rgba(255,255,255,0.8)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={m.UserEmail}>{m.UserEmail}</span>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                                       <span style={{ fontSize: '1rem' }}>🚀</span>
+                                       <span style={{ color: 'rgba(255,255,255,0.8)' }}>Project: <strong style={{ color: 'var(--primary-hover)' }}>{m.ProjectName || 'Unassigned'}</strong></span>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                                       <span style={{ fontSize: '1rem' }}>👤</span>
+                                       <span style={{ color: 'rgba(255,255,255,0.7)' }}>Reporting Manager: <strong style={{ fontSize: '0.8rem', opacity: 0.9 }}>{m.ManagerEmail || 'N/A'}</strong></span>
+                                    </div>
+                                 </div>
                               </div>
-                           </div>
-                        );
-                     })}
+                           );
+                        })}
+                     </div>
                   </div>
                );
             })()}
