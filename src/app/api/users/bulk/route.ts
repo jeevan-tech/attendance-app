@@ -41,14 +41,19 @@ export async function POST(request: Request) {
 
       if (existingUser) {
         // Graceful update merging properties seamlessly
+        const updateDoc: any = {
+          Title: Title || undefined,
+          ManagerEmail: ManagerEmail || '',
+          ProjectName: ProjectName || ''
+        };
+        
+        if (Shift !== undefined && Shift !== null && Shift !== '') {
+          updateDoc.Shift = Shift;
+        }
+
         const { error: updateError } = await supabase
           .from('users')
-          .update({
-            Title: Title || undefined,
-            ManagerEmail: ManagerEmail || '',
-            ProjectName: ProjectName || '',
-            Shift: Shift || 'General Shift'
-          })
+          .update(updateDoc)
           .eq('id', existingUser.id);
 
         if (updateError) results.failed++;

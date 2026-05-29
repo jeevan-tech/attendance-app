@@ -12,7 +12,7 @@ export default function ManagerDashboard() {
   // V2 Specific State Architectures
   const [tasks, setTasks] = useState<any[]>([]);
   const [qnaThreads, setQnaThreads] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin' | 'insights'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin' | 'insights' | 'roster'>('analytics');
   const [uploadResults, setUploadResults] = useState<any>(null);
   const [uploading, setUploading] = useState(false);
   
@@ -25,6 +25,7 @@ export default function ManagerDashboard() {
   // V2 Filters
   const [productFilter, setProductFilter] = useState('All');
   const [employeeFilter, setEmployeeFilter] = useState('All');
+  const [attendanceProjectFilter, setAttendanceProjectFilter] = useState('All');
   
   // V2 Forms
   const [insightTimeFilter, setInsightTimeFilter] = useState('All');
@@ -94,6 +95,9 @@ export default function ManagerDashboard() {
     } else if (timeframe === 'This Week') {
        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
        return checkIn >= weekAgo;
+    } else if (timeframe === 'Past 1.5 Weeks') {
+       const periodAgo = new Date(now.getTime() - 11 * 24 * 60 * 60 * 1000);
+       return checkIn >= periodAgo;
     } else if (timeframe === 'This Month') {
        return checkIn.getMonth() === now.getMonth() && checkIn.getFullYear() === now.getFullYear();
     } else if (timeframe === 'This Year') {
@@ -112,6 +116,18 @@ export default function ManagerDashboard() {
   if (employeeFilter !== 'All') {
       currentLogs = currentLogs.filter(log => log.UserEmail === employeeFilter);
   }
+
+  // Apply Granular Project Filter for Attendance Tracker
+  if (attendanceProjectFilter !== 'All') {
+      currentLogs = currentLogs.filter(log => {
+          const u = teamMembers.find(m => m.UserEmail === log.UserEmail);
+          return u?.ProjectName === attendanceProjectFilter;
+      });
+  }
+
+  const filteredEmployeesForTracker = attendanceProjectFilter === 'All'
+      ? teamMembers
+      : teamMembers.filter(m => m.ProjectName === attendanceProjectFilter);
 
   const calculateKPIs = () => {
     // Unique days checked in grouping checkIns by date string
@@ -289,6 +305,9 @@ export default function ManagerDashboard() {
          <button className={`glass-btn ${activeTab === 'projects' ? 'success' : ''}`} onClick={() => setActiveTab('projects')}>
              🚀 Project Board
          </button>
+         <button className={`glass-btn ${activeTab === 'roster' ? 'success' : ''}`} onClick={() => setActiveTab('roster')}>
+             📅 Project Roster
+         </button>
          <button className={`glass-btn ${activeTab === 'qna' ? 'success' : ''}`} onClick={() => setActiveTab('qna')}>
              💬 Q&A Forum
          </button>
@@ -304,31 +323,42 @@ export default function ManagerDashboard() {
          <div style={{ animation: 'fadeIn 0.3s ease-out' }}>
           
           <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap', alignItems: 'center', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px' }}>
-             <div style={{ flex: 1, minWidth: '200px' }}>
-                <label style={{ fontSize: '0.8rem', opacity: 0.8, marginBottom: '0.2rem', display: 'block' }}>Granular Employee Tracker Filter</label>
-                <select className="glass-input" style={{ width: '100%', padding: '0.8rem' }} value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}>
-                    <option value="All">All Reporting Employees</option>
-                    {teamMembers.map(m => <option key={m.UserEmail} value={m.UserEmail}>{m.Title} ({m.UserEmail})</option>)}
-                </select>
-             </div>
-             <div style={{ flex: 1, minWidth: '200px' }}>
-                <label style={{ fontSize: '0.8rem', opacity: 0.8, marginBottom: '0.2rem', display: 'block' }}>Date Range Profile</label>
-                <select className="glass-input" style={{ width: '100%', padding: '0.8rem' }} value={timeframe} onChange={(e) => setTimeframe(e.target.value)}>
-                    <option value="Today">Daily Timeline</option>
-                    <option value="This Week">Weekly Timeline</option>
-                    <option value="This Month">Monthly Timeline</option>
-                    <option value="This Year">Yearly Timeline</option>
-                    <option value="Custom Range">Custom Bounds</option>
-                </select>
-             </div>
-              {timeframe === 'Custom Range' && (
-                  <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', padding: '0.5rem' }}>
-                    <input type="date" className="glass-input" style={{ padding: '0.7rem' }} value={customStart} onChange={e => setCustomStart(e.target.value)} />
-                    <span style={{ opacity: 0.5 }}>to</span>
-                    <input type="date" className="glass-input" style={{ padding: '0.7rem' }} value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
-                  </div>
-              )}
-          </div>
+              <div style={{ flex: 1, minWidth: '200px' }}>
+                 <label style={{ fontSize: '0.8rem', opacity: 0.8, marginBottom: '0.2rem', display: 'block' }}>Project Filter</label>
+                 <select className="glass-input" style={{ width: '100%', padding: '0.8rem' }} value={attendanceProjectFilter} onChange={(e) => {
+                    setAttendanceProjectFilter(e.target.value);
+                    setEmployeeFilter('All');
+                 }}>
+                     <option value="All">All Projects</option>
+                     {uniqueProducts.map(p => <option key={p} value={p}>{p}</option>)}
+                 </select>
+              </div>
+              <div style={{ flex: 1, minWidth: '200px' }}>
+                 <label style={{ fontSize: '0.8rem', opacity: 0.8, marginBottom: '0.2rem', display: 'block' }}>Granular Employee Tracker Filter</label>
+                 <select className="glass-input" style={{ width: '100%', padding: '0.8rem' }} value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}>
+                     <option value="All">All Project Employees</option>
+                     {filteredEmployeesForTracker.map(m => <option key={m.UserEmail} value={m.UserEmail}>{m.Title} ({m.UserEmail})</option>)}
+                 </select>
+              </div>
+              <div style={{ flex: 1, minWidth: '200px' }}>
+                 <label style={{ fontSize: '0.8rem', opacity: 0.8, marginBottom: '0.2rem', display: 'block' }}>Date Range Profile</label>
+                 <select className="glass-input" style={{ width: '100%', padding: '0.8rem' }} value={timeframe} onChange={(e) => setTimeframe(e.target.value)}>
+                     <option value="Today">Daily Timeline</option>
+                     <option value="This Week">Weekly Timeline</option>
+                     <option value="Past 1.5 Weeks">Past 1.5 Weeks</option>
+                     <option value="This Month">Monthly Timeline</option>
+                     <option value="This Year">Yearly Timeline</option>
+                     <option value="Custom Range">Custom Bounds</option>
+                 </select>
+              </div>
+               {timeframe === 'Custom Range' && (
+                   <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', padding: '0.5rem' }}>
+                     <input type="date" className="glass-input" style={{ padding: '0.7rem' }} value={customStart} onChange={e => setCustomStart(e.target.value)} />
+                     <span style={{ opacity: 0.5 }}>to</span>
+                     <input type="date" className="glass-input" style={{ padding: '0.7rem' }} value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
+                   </div>
+               )}
+           </div>
 
           <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
              <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center' }}>
@@ -773,22 +803,23 @@ export default function ManagerDashboard() {
                                const data = xlsx.utils.sheet_to_json(ws);
                                
                                const mappedData = data.map((row: any) => {
-                                  const getVal = (possibleKeys: string[]) => {
-                                      const key = Object.keys(row).find(k => possibleKeys.some(pK => k.toLowerCase().replace(/\s+/g,'').replace(/\./g,'') === pK.toLowerCase().replace(/\s+/g,'').replace(/\./g,'')));
-                                      return key ? row[key] : '';
-                                  };
+                                   const getVal = (possibleKeys: string[]) => {
+                                       const key = Object.keys(row).find(k => possibleKeys.some(pK => k.toLowerCase().replace(/\s+/g,'').replace(/\./g,'') === pK.toLowerCase().replace(/\s+/g,'').replace(/\./g,'')));
+                                       return key ? row[key] : '';
+                                   };
+                                   const Title = getVal(['Emp. Name', 'Emp Name', 'Employee Name', 'EmployeeName', 'Name', 'Title']);
+                                   const UserEmail = getVal(['User emails', 'user email', 'UserEmail', 'Email']);
+                                   const ManagerEmail = getVal(['Manager Email', 'Manger email', 'ManagerEmail', 'Manager']);
+                                   const ProjectName = getVal(['Project Name', 'ProjectName', 'Project']);
+                                   
+                                   const rawShift = getVal(['Shift']);
+                                   const Shift = rawShift ? rawShift : undefined;
+                                   
+                                   // As requested, if the user explicitly provided Manager Name but not email, we can capture it or pass it.
+                                   const ManagerName = getVal(['Manager Name', 'ManagerName']);
+                                   const FinalManagerEmail = ManagerEmail || ManagerName || '';
 
-                                  const Title = getVal(['Emp. Name', 'Emp Name', 'Employee Name', 'EmployeeName', 'Name', 'Title']);
-                                  const UserEmail = getVal(['User emails', 'user email', 'UserEmail', 'Email']);
-                                  const ManagerEmail = getVal(['Manager Email', 'Manger email', 'ManagerEmail', 'Manager']);
-                                  const ProjectName = getVal(['Project Name', 'ProjectName', 'Project']);
-                                  const Shift = getVal(['Shift']) || 'General Shift';
-                                  
-                                  // As requested, if the user explicitly provided Manager Name but not email, we can capture it or pass it.
-                                  const ManagerName = getVal(['Manager Name', 'ManagerName']);
-                                  const FinalManagerEmail = ManagerEmail || ManagerName || '';
-
-                                  return { Title, UserEmail, ManagerEmail: FinalManagerEmail, ProjectName, Shift };
+                                   return { Title, UserEmail, ManagerEmail: FinalManagerEmail, ProjectName, Shift };
                                }).filter(r => r.UserEmail);
 
                                if (mappedData.length === 0) {
@@ -993,6 +1024,143 @@ export default function ManagerDashboard() {
                )}
             </div>
             
+         </div>
+      )}
+
+      {/* TAB 5: PROJECT ROSTER MATRIX */}
+      {activeTab === 'roster' && (
+         <div style={{ animation: 'fadeIn 0.3s ease-out', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px', flexWrap: 'wrap', gap: '1rem' }}>
+               <div>
+                  <h3 style={{ margin: 0, color: 'var(--primary-hover)' }}>📅 Project Roster Matrix</h3>
+                  <p style={{ opacity: 0.7, margin: '0.2rem 0 0 0', fontSize: '0.9rem' }}>Comprehensive shift overview grouped by team and project lines.</p>
+               </div>
+               <button 
+                 onClick={() => {
+                   const sheetData = teamMembers.map(m => ({
+                     "Employee Name": m.Title,
+                     "Email": m.UserEmail,
+                     "Project": m.ProjectName || 'Unassigned',
+                     "Assigned Shift": m.Shift || 'General Shift',
+                     "Manager": m.ManagerEmail
+                   }));
+                   const worksheet = xlsx.utils.json_to_sheet(sheetData);
+                   const workbook = xlsx.utils.book_new();
+                   xlsx.utils.book_append_sheet(workbook, worksheet, "ProjectRoster");
+                   xlsx.writeFile(workbook, `Project_Roster_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.xlsx`);
+                 }} 
+                 className="glass-btn success" 
+                 style={{ padding: '0.8rem 1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+               >
+                 <span>📥</span> Export Roster Excel
+               </button>
+            </div>
+
+            {/* Shift Summary KPI Counters */}
+            <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+               {(() => {
+                  const shiftCounts: any = {};
+                  teamMembers.forEach(m => {
+                     const s = m.Shift || 'General Shift';
+                     shiftCounts[s] = (shiftCounts[s] || 0) + 1;
+                  });
+                  return Object.keys(shiftCounts).map(shiftName => {
+                     let color = '#3b82f6';
+                     if (shiftName.includes('Morning')) color = '#10b981';
+                     else if (shiftName.includes('Afternoon')) color = '#f97316';
+                     else if (shiftName.includes('Night')) color = '#a855f7';
+                     
+                     return (
+                        <div key={shiftName} className="glass-panel" style={{ padding: '1.2rem', textAlign: 'center', borderTop: `4px solid ${color}` }}>
+                           <h4 style={{ opacity: 0.8, fontWeight: 500, fontSize: '0.9rem', margin: 0 }}>{shiftName}</h4>
+                           <h2 style={{ fontSize: '2rem', color: color, margin: '0.5rem 0 0 0' }}>{shiftCounts[shiftName]}</h2>
+                        </div>
+                     );
+                  });
+               })()}
+            </div>
+
+            {/* Group members by project */}
+            {(() => {
+               const grouped: { [key: string]: any[] } = {};
+               teamMembers.forEach(m => {
+                  const p = m.ProjectName || 'Unassigned Projects';
+                  if (!grouped[p]) grouped[p] = [];
+                  grouped[p].push(m);
+               });
+
+               const projects = Object.keys(grouped).sort();
+
+               if (projects.length === 0) {
+                  return <p style={{ opacity: 0.5, textAlign: 'center', marginTop: '2rem' }}>No team members found.</p>;
+               }
+
+               return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                     {projects.map(proj => {
+                        const members = grouped[proj];
+                        return (
+                           <div key={proj} className="glass-panel" style={{ padding: '1.5rem' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem' }}>
+                                 <h3 style={{ margin: 0, color: 'var(--primary-hover)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                    🚀 {proj} <span style={{ fontSize: '0.8rem', background: 'rgba(255,255,255,0.1)', padding: '0.2rem 0.6rem', borderRadius: '20px', color: 'white', fontWeight: 'normal' }}>{members.length} Members</span>
+                                 </h3>
+                              </div>
+
+                              <div style={{ overflowX: 'auto' }}>
+                                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                                    <thead>
+                                       <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.7, fontSize: '0.9rem' }}>
+                                          <th style={{ padding: '0.8rem' }}>Employee Name</th>
+                                          <th style={{ padding: '0.8rem' }}>Email Address</th>
+                                          <th style={{ padding: '0.8rem' }}>Shift Allocation</th>
+                                          <th style={{ padding: '0.8rem' }}>Direct Manager</th>
+                                       </tr>
+                                    </thead>
+                                    <tbody>
+                                       {members.map((m, mIdx) => {
+                                          const s = m.Shift || 'General Shift';
+                                          let badgeStyle: React.CSSProperties = {
+                                             display: 'inline-block',
+                                             padding: '0.3rem 0.6rem',
+                                             borderRadius: '20px',
+                                             fontSize: '0.8rem',
+                                             fontWeight: 'bold'
+                                          };
+                                          
+                                          if (s.includes('Morning')) {
+                                             badgeStyle = { ...badgeStyle, background: 'rgba(16, 185, 129, 0.2)', color: '#10b981', border: '1px solid #10b981' };
+                                          } else if (s.includes('Afternoon')) {
+                                             badgeStyle = { ...badgeStyle, background: 'rgba(249, 115, 22, 0.2)', color: '#f97316', border: '1px solid #f97316' };
+                                          } else if (s.includes('Night')) {
+                                             badgeStyle = { ...badgeStyle, background: 'rgba(168, 85, 247, 0.2)', color: '#a855f7', border: '1px solid #a855f7' };
+                                          } else {
+                                             badgeStyle = { ...badgeStyle, background: 'rgba(59, 130, 246, 0.2)', color: '#3b82f6', border: '1px solid #3b82f6' };
+                                          }
+
+                                          return (
+                                             <tr key={mIdx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: '0.95rem' }}>
+                                                <td style={{ padding: '0.8rem', fontWeight: 600 }}>{m.Title}</td>
+                                                <td style={{ padding: '0.8rem', opacity: 0.8 }}>{m.UserEmail}</td>
+                                                <td style={{ padding: '0.8rem' }}>
+                                                   <span style={badgeStyle}>
+                                                      {s.includes('Morning') ? '☀️ ' : s.includes('Afternoon') ? '🌇 ' : s.includes('Night') ? '🌙 ' : '📅 '}
+                                                      {s}
+                                                   </span>
+                                                </td>
+                                                <td style={{ padding: '0.8rem', opacity: 0.7, fontSize: '0.85rem' }}>{m.ManagerEmail || 'N/A'}</td>
+                                             </tr>
+                                          );
+                                       })}
+                                    </tbody>
+                                 </table>
+                              </div>
+                           </div>
+                        );
+                     })}
+                  </div>
+               );
+            })()}
          </div>
       )}
 
