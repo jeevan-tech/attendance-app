@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     const userEmail = searchParams.get('userEmail');
 
     const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com', 'baliji.jeevansaisantosh@movate.com'];
-    let query = supabase.from('logs').select('*');
+    let query = supabase.from('logs').select('*').order('CheckInTime', { ascending: false });
 
     if (managerEmail) {
       const isSuperAdmin = superAdmins.includes(managerEmail.toLowerCase());
