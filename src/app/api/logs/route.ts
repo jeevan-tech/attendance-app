@@ -110,11 +110,13 @@ export async function POST(request: Request) {
     let scheduledShift = { start: '09:00', end: '18:00' }; // Default fallback
     if (users && users.length > 0 && users[0].Shift) {
       const shiftName = users[0].Shift.toLowerCase();
-      if (shiftName.includes('afternoon')) {
-        scheduledShift = { start: '14:00', end: '23:00' };
+      if (shiftName.includes('morning')) {
+        scheduledShift = { start: '05:30', end: '13:30' };
+      } else if (shiftName.includes('afternoon')) {
+        scheduledShift = { start: '13:30', end: '22:30' };
       } else if (shiftName.includes('night')) {
-        scheduledShift = { start: '22:00', end: '07:00' };
-      } else {
+        scheduledShift = { start: '21:30', end: '05:30' };
+      } else if (shiftName.includes('general')) {
         scheduledShift = { start: '09:00', end: '18:00' };
       }
     }
