@@ -416,10 +416,10 @@ export default function Dashboard() {
             {showShiftForm && !user.ShiftChangeRequest && (
                <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   <select className="glass-input" value={requestedShift} onChange={e => setRequestedShift(e.target.value)} style={{ padding: '0.5rem' }}>
-                     <option value="Morning Shift">Morning Shift (8 hours)</option>
-                     <option value="Afternoon Shift">Afternoon Shift (8 hours)</option>
-                     <option value="Night Shift">Night Shift (8 hours)</option>
-                     <option value="General Shift">General Shift (8 hours)</option>
+                     <option value="Morning Shift">Morning Shift (05:30 AM - 01:30 PM)</option>
+                     <option value="Afternoon Shift">Afternoon Shift (01:30 PM - 10:30 PM)</option>
+                     <option value="Night Shift">Night Shift (09:30 PM - 05:30 AM)</option>
+                     <option value="General Shift">General Shift (09:00 AM - 06:00 PM)</option>
                   </select>
                   <textarea className="glass-input" placeholder="Reason for change..." value={shiftComments} onChange={e => setShiftComments(e.target.value)} style={{ padding: '0.5rem', minHeight: '60px' }} />
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
