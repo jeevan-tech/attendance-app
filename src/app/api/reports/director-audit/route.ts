@@ -22,13 +22,15 @@ export async function GET(request: Request) {
       );
     }
 
-    // Fetch all logs
-    const { data: logs, error: logsError } = await supabase
-      .from('logs')
-      .select('*')
-      .order('CheckInTime', { ascending: false });
+    // Parallel fetch logs and users to resolve legacy logs without scheduled_shift fields
+    const [resLogs, resUsers] = await Promise.all([
+      supabase.from('logs').select('*').order('CheckInTime', { ascending: false }),
+      supabase.from('users').select('UserEmail, Shift')
+    ]);
 
-    if (logsError) throw logsError;
+    if (resLogs.error) throw resLogs.error;
+    const logs = resLogs.data;
+    const users = resUsers.data;
 
     // Scan for and auto-resolve any open shifts > 9 hours
     const now = new Date();
@@ -68,7 +70,18 @@ export async function GET(request: Request) {
       // Dynamic shift mapping for legacy logs that don't have scheduled_shift populated
       let scheduledShift = log.scheduled_shift;
       if (!scheduledShift) {
-        scheduledShift = { start: '09:00', end: '18:00' }; // Default standard fallback
+        const matchedUser = users ? users.find(u => u.UserEmail?.toLowerCase().trim() === log.UserEmail?.toLowerCase().trim()) : null;
+        const shiftName = matchedUser?.Shift?.toLowerCase() || '';
+
+        if (shiftName.includes('morning')) {
+          scheduledShift = { start: '05:30', end: '13:30' };
+        } else if (shiftName.includes('afternoon')) {
+          scheduledShift = { start: '13:30', end: '22:30' };
+        } else if (shiftName.includes('night')) {
+          scheduledShift = { start: '21:30', end: '05:30' };
+        } else {
+          scheduledShift = { start: '09:00', end: '18:00' }; // General fallback
+        }
       }
 
       // Calculate actual time spent
