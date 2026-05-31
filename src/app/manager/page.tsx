@@ -766,20 +766,20 @@ export default function ManagerDashboard() {
                         }}
                       >
                          <optgroup label="This Month">
-                           <option value="Morning Shift (Current Month)">Morning Shift (Current Month)</option>
-                           <option value="Afternoon Shift (Current Month)">Afternoon Shift (Current Month)</option>
-                           <option value="Night Shift (Current Month)">Night Shift (Current Month)</option>
+                           <option value="Morning Shift (Current Month)">Morning Shift (Current Month | 05:30 - 13:30)</option>
+                           <option value="Afternoon Shift (Current Month)">Afternoon Shift (Current Month | 13:30 - 22:30)</option>
+                           <option value="Night Shift (Current Month)">Night Shift (Current Month | 21:30 - 05:30)</option>
                          </optgroup>
                          <optgroup label="Next Month Rotation">
-                           <option value="Morning Shift (Next Month)">Morning Shift (Next Month)</option>
-                           <option value="Afternoon Shift (Next Month)">Afternoon Shift (Next Month)</option>
-                           <option value="Night Shift (Next Month)">Night Shift (Next Month)</option>
+                           <option value="Morning Shift (Next Month)">Morning Shift (Next Month | 05:30 - 13:30)</option>
+                           <option value="Afternoon Shift (Next Month)">Afternoon Shift (Next Month | 13:30 - 22:30)</option>
+                           <option value="Night Shift (Next Month)">Night Shift (Next Month | 21:30 - 05:30)</option>
                          </optgroup>
                          <optgroup label="Standard Timelines">
-                           <option value="Morning Shift">Morning Shift (Static)</option>
-                           <option value="Afternoon Shift">Afternoon Shift (Static)</option>
-                           <option value="Night Shift">Night Shift (Static)</option>
-                           <option value="General Shift">General Shift (Static)</option>
+                           <option value="Morning Shift">Morning Shift (Static | 05:30 - 13:30)</option>
+                           <option value="Afternoon Shift">Afternoon Shift (Static | 13:30 - 22:30)</option>
+                           <option value="Night Shift">Night Shift (Static | 21:30 - 05:30)</option>
+                           <option value="General Shift">General Shift (Static | 09:00 - 18:00)</option>
                          </optgroup>
                       </select>
 
