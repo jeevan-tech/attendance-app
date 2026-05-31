@@ -12,8 +12,15 @@ export default function ManagerDashboard() {
   // V2 Specific State Architectures
   const [tasks, setTasks] = useState<any[]>([]);
   const [qnaThreads, setQnaThreads] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin' | 'insights' | 'roster'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin' | 'insights' | 'roster' | 'audit'>('analytics');
   const [uploadResults, setUploadResults] = useState<any>(null);
+  
+  // Shift Audit State Architectures
+  const [auditRecords, setAuditRecords] = useState<any[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditDateFilter, setAuditDateFilter] = useState('');
+  const [auditAutoFilter, setAuditAutoFilter] = useState<'All' | 'Yes' | 'No'>('All');
   const [uploading, setUploading] = useState(false);
   
   // Project Insights State
@@ -43,6 +50,72 @@ export default function ManagerDashboard() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
   const router = useRouter();
+
+  // Shift Audit Data Fetch Pipeline
+  const fetchAuditData = async () => {
+    if (!user) return;
+    setAuditLoading(true);
+    try {
+      const res = await fetch(`/api/reports/director-audit?email=${encodeURIComponent(user.Email)}&t=${Date.now()}`, {
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAuditRecords(data.records);
+      } else {
+        console.error('Audit Fetch Error:', data.message);
+      }
+    } catch (e) {
+      console.error('Audit Network Error:', e);
+    } finally {
+      setAuditLoading(false);
+    }
+  };
+
+  const exportAuditExcel = () => {
+    const filtered = auditRecords.filter(rec => {
+      const matchSearch = rec.employee_name.toLowerCase().includes(auditSearch.toLowerCase());
+      const matchDate = !auditDateFilter || rec.date === auditDateFilter;
+      const matchAuto = auditAutoFilter === 'All' || 
+         (auditAutoFilter === 'Yes' && rec.is_auto_checked_out) ||
+         (auditAutoFilter === 'No' && !rec.is_auto_checked_out);
+      return matchSearch && matchDate && matchAuto;
+    });
+
+    const sheetData = filtered.map(rec => {
+      const checkInTime = rec.actual_check_in ? new Date(rec.actual_check_in).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'N/A';
+      let checkOutTimeStr = 'N/A';
+      if (rec.actual_check_out) {
+         const timeStr = new Date(rec.actual_check_out).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+         checkOutTimeStr = rec.is_auto_checked_out ? `${timeStr} (Forced)` : timeStr;
+      } else {
+         checkOutTimeStr = 'Active';
+      }
+
+      return {
+        "Employee Name": rec.employee_name,
+        "Email Address": rec.email,
+        "Date": rec.date,
+        "Shift Assigned": rec.scheduled_shift ? `${rec.scheduled_shift.start} - ${rec.scheduled_shift.end}` : 'N/A',
+        "Actual Check-In": checkInTime,
+        "Actual Check-Out": checkOutTimeStr,
+        "Auto-Out?": rec.is_auto_checked_out ? "🟢 Yes" : "🔴 No",
+        "Actual Time Spent": rec.duration,
+        "Heartbeat Telemetry (Last Active)": rec.last_active_ping ? new Date(rec.last_active_ping).toLocaleString() : 'N/A'
+      };
+    });
+
+    const worksheet = xlsx.utils.json_to_sheet(sheetData);
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, worksheet, "ShiftAuditReport");
+    xlsx.writeFile(workbook, `Shift_Audit_Report_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.xlsx`);
+  };
+
+  useEffect(() => {
+    if (activeTab === 'audit') {
+      fetchAuditData();
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     const storedUser = localStorage.getItem('currentUser');
@@ -322,6 +395,11 @@ export default function ManagerDashboard() {
            <button className={`glass-btn ${activeTab === 'admin' ? 'success' : ''}`} onClick={() => setActiveTab('admin')}>
                ⚙️ System Admin
            </button>
+         )}
+         {user && ['kanwar.manish@movate.com', 'baliji.jeevansaisantosh@movate.com'].includes((user.Email || '').toLowerCase().trim()) && (
+            <button className={`glass-btn ${activeTab === 'audit' ? 'success' : ''}`} onClick={() => setActiveTab('audit')}>
+                🔍 Shift Audit
+            </button>
          )}
       </div>
 
@@ -1363,6 +1441,155 @@ export default function ManagerDashboard() {
                   </div>
                );
             })()}
+         </div>
+      )}
+
+      {/* TAB 6: SHIFT AUDIT & TRACKING DASHBOARD */}
+      {activeTab === 'audit' && (
+         <div style={{ animation: 'fadeIn 0.3s ease-out', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.01) 100%)', padding: '2rem', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 20px 40px rgba(0,0,0,0.3)', flexWrap: 'wrap', gap: '1.5rem' }}>
+               <div>
+                  <h2 style={{ margin: 0, background: 'linear-gradient(135deg, #a855f7 0%, #3b82f6 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontWeight: 800, fontSize: '1.8rem' }}>🔍 Shift Audit & Tracking Dashboard</h2>
+                  <p style={{ opacity: 0.7, margin: '0.4rem 0 0 0', fontSize: '0.95rem' }}>Secure Managing Director console to audit shift compliance, auto-checkout telemetry, and duration math.</p>
+               </div>
+               <button 
+                  onClick={exportAuditExcel}
+                  className="glass-btn success"
+                  style={{
+                     padding: '0.8rem 1.8rem',
+                     display: 'flex',
+                     alignItems: 'center',
+                     gap: '0.6rem',
+                     background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                     border: '1px solid rgba(16, 185, 129, 0.4)',
+                     boxShadow: '0 4px 15px rgba(16, 185, 129, 0.3)',
+                     borderRadius: '12px',
+                     fontWeight: 'bold',
+                     transition: 'transform 0.2s ease'
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.03)'}
+                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+               >
+                  <span>📥</span> Export Audit Excel
+               </button>
+            </div>
+
+            {/* Filter Panel */}
+            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px' }}>
+               <div style={{ flex: 1, minWidth: '200px' }}>
+                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Search Employee</label>
+                  <input 
+                     type="text"
+                     className="glass-input"
+                     style={{ width: '100%', padding: '0.8rem' }}
+                     placeholder="Search by name..."
+                     value={auditSearch}
+                     onChange={e => setAuditSearch(e.target.value)}
+                  />
+               </div>
+               <div style={{ flex: 1, minWidth: '200px' }}>
+                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Filter by Date</label>
+                  <input 
+                     type="date"
+                     className="glass-input"
+                     style={{ width: '100%', padding: '0.8rem' }}
+                     value={auditDateFilter}
+                     onChange={e => setAuditDateFilter(e.target.value)}
+                  />
+               </div>
+               <div style={{ flex: 1, minWidth: '200px' }}>
+                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Auto-Checkout Status</label>
+                  <select 
+                     className="glass-input" 
+                     style={{ width: '100%', padding: '0.8rem' }} 
+                     value={auditAutoFilter} 
+                     onChange={e => setAuditAutoFilter(e.target.value as any)}
+                  >
+                     <option value="All">All Shifts</option>
+                     <option value="Yes">🟢 Yes (System-Forced)</option>
+                     <option value="No">🔴 No (Organic)</option>
+                  </select>
+               </div>
+            </div>
+
+            {/* Table Container */}
+            <div className="glass-panel" style={{ padding: '1.5rem', overflowX: 'auto', borderRadius: '16px', boxShadow: '0 8px 32px 0 rgba(0,0,0,0.37)' }}>
+               {auditLoading ? (
+                  <div style={{ padding: '3rem', textAlign: 'center', opacity: 0.7, fontWeight: 'bold', color: 'var(--primary-hover)' }}>Loading audit streams...</div>
+               ) : (
+                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                     <thead>
+                        <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8 }}>
+                           <th style={{ padding: '1.2rem 1rem' }}>Employee Name</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Shift Assigned</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Actual Check-In</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Actual Check-Out</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Auto-Out?</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Actual Time Spent</th>
+                        </tr>
+                     </thead>
+                     <tbody>
+                        {(() => {
+                           const filtered = auditRecords.filter(rec => {
+                              const matchSearch = rec.employee_name.toLowerCase().includes(auditSearch.toLowerCase());
+                              const matchDate = !auditDateFilter || rec.date === auditDateFilter;
+                              const matchAuto = auditAutoFilter === 'All' || 
+                                 (auditAutoFilter === 'Yes' && rec.is_auto_checked_out) ||
+                                 (auditAutoFilter === 'No' && !rec.is_auto_checked_out);
+                              return matchSearch && matchDate && matchAuto;
+                           });
+
+                           if (filtered.length === 0) {
+                              return (
+                                 <tr>
+                                    <td colSpan={6} style={{ padding: '3rem', textAlign: 'center', opacity: 0.5 }}>
+                                       No audit logs found matching the selected filters.
+                                    </td>
+                                 </tr>
+                              );
+                           }
+
+                           return filtered.map(rec => {
+                              const checkInTime = rec.actual_check_in ? new Date(rec.actual_check_in).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'N/A';
+                              let checkOutTimeStr = 'N/A';
+                              
+                              if (rec.actual_check_out) {
+                                 const timeStr = new Date(rec.actual_check_out).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                                 checkOutTimeStr = rec.is_auto_checked_out ? `${timeStr} (Forced)` : timeStr;
+                              } else {
+                                 checkOutTimeStr = 'Active';
+                              }
+
+                              return (
+                                 <tr key={rec.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', transition: 'background 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                                    <td style={{ padding: '1.2rem 1rem', fontWeight: 700, color: 'white' }}>{rec.employee_name}</td>
+                                    <td style={{ padding: '1.2rem 1rem', opacity: 0.9 }}>
+                                       {rec.scheduled_shift ? `${rec.scheduled_shift.start} - ${rec.scheduled_shift.end}` : 'N/A'}
+                                    </td>
+                                    <td style={{ padding: '1.2rem 1rem' }}>{checkInTime}</td>
+                                    <td style={{ padding: '1.2rem 1rem' }}>{checkOutTimeStr}</td>
+                                    <td style={{ padding: '1.2rem 1rem' }}>
+                                       {rec.is_auto_checked_out ? (
+                                          <span style={{ color: '#10b981', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 800 }}>
+                                             🟢 Yes
+                                          </span>
+                                       ) : (
+                                          <span style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 800 }}>
+                                             🔴 No
+                                          </span>
+                                       )}
+                                    </td>
+                                    <td style={{ padding: '1.2rem 1rem', fontWeight: 800, color: rec.is_auto_checked_out ? '#f97316' : '#3b82f6' }}>
+                                       {rec.duration}
+                                    </td>
+                                 </tr>
+                              );
+                           });
+                        })()}
+                     </tbody>
+                  </table>
+               )}
+            </div>
          </div>
       )}
 

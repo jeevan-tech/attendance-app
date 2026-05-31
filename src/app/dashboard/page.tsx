@@ -64,6 +64,42 @@ export default function Dashboard() {
     };
   }, [router]);
 
+  // 💓 Client-Side Heartbeat Telemetry Ping (Every 15 minutes)
+  useEffect(() => {
+    if (!activeLog || !activeLog.id) return;
+
+    const dispatchHeartbeat = async () => {
+      try {
+        const res = await fetch('/api/logs', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: activeLog.id,
+            type: 'HEARTBEAT'
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          if (data.log.is_auto_checked_out || data.log.CheckOutTime) {
+            // Server forced auto-checkout (9 hours reached)
+            setActiveLog(null);
+            setCompletedLog(data.log);
+            setMessage("You were automatically checked out by the system (shift duration limit reached).");
+          } else {
+            setActiveLog(data.log);
+          }
+        }
+      } catch (err) {
+        console.error("Heartbeat error:", err);
+      }
+    };
+
+    // Run every 15 minutes (15 * 60 * 1000 ms)
+    const intervalId = setInterval(dispatchHeartbeat, 15 * 60 * 1000);
+
+    return () => clearInterval(intervalId);
+  }, [activeLog]);
+
   const fetchState = async (email: string) => {
     try {
       const res = await fetch(`/api/logs?userEmail=${encodeURIComponent(email)}`);
