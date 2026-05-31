@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 
+// Enforce dynamic routing to bypass aggressive Next.js App Router caching
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -11,7 +14,7 @@ export async function GET(request: Request) {
     let query = supabase.from('logs').select('*').order('CheckInTime', { ascending: false });
 
     if (managerEmail) {
-      const isSuperAdmin = superAdmins.includes(managerEmail.toLowerCase());
+      const isSuperAdmin = superAdmins.includes(managerEmail.toLowerCase().trim());
       if (!isSuperAdmin) {
          query = query.ilike('ManagerEmail', managerEmail);
       }
@@ -22,9 +25,43 @@ export async function GET(request: Request) {
     const { data: logs, error } = await query;
     if (error) throw error;
 
-    return NextResponse.json({ success: true, logs: logs || [] });
+    // Self-Healing "Just-in-Time" Auto-Checkout Scan
+    const nowTime = new Date().getTime();
+    const processedLogs = logs ? [...logs] : [];
+
+    for (let i = 0; i < processedLogs.length; i++) {
+      const log = processedLogs[i];
+      if (!log.CheckOutTime) {
+        const checkInTime = new Date(log.CheckInTime).getTime();
+        const diffHours = (nowTime - checkInTime) / 36e5;
+        
+        if (diffHours >= 9) {
+          const autoCheckOutTime = new Date(checkInTime + 9 * 36e5).toISOString();
+          
+          // Persist the auto-checkout in the database
+          await supabase
+            .from('logs')
+            .update({
+              CheckOutTime: autoCheckOutTime,
+              is_auto_checked_out: true,
+              ValidShift: false
+            })
+            .eq('id', log.id);
+
+          // Update the local log object in the return array
+          processedLogs[i] = {
+            ...log,
+            CheckOutTime: autoCheckOutTime,
+            is_auto_checked_out: true,
+            ValidShift: false
+          };
+        }
+      }
+    }
+
+    return NextResponse.json({ success: true, logs: processedLogs });
   } catch (error) {
-    console.error(error);
+    console.error('Logs GET Error:', error);
     return NextResponse.json({ success: false, message: 'Server Error' }, { status: 500 });
   }
 }
@@ -62,6 +99,25 @@ export async function POST(request: Request) {
             }
         }
     }
+
+    // RESOLVE USER'S ASSIGNED SHIFT TIMINGS
+    const { data: users, error: userError } = await supabase
+       .from('users')
+       .select('Shift')
+       .ilike('UserEmail', UserEmail)
+       .limit(1);
+
+    let scheduledShift = { start: '09:00', end: '18:00' }; // Default fallback
+    if (users && users.length > 0 && users[0].Shift) {
+      const shiftName = users[0].Shift.toLowerCase();
+      if (shiftName.includes('afternoon')) {
+        scheduledShift = { start: '14:00', end: '23:00' };
+      } else if (shiftName.includes('night')) {
+        scheduledShift = { start: '22:00', end: '07:00' };
+      } else {
+        scheduledShift = { start: '09:00', end: '18:00' };
+      }
+    }
     
     // Inject the exact structure mapping to Postgres schemas
     const newLog = {
@@ -75,7 +131,10 @@ export async function POST(request: Request) {
       ManagerComment: "",
       SelfieIn: Selfie,
       SelfieOut: null,
-      ValidShift: false
+      ValidShift: false,
+      scheduled_shift: scheduledShift,
+      is_auto_checked_out: false,
+      last_active_ping: new Date().toISOString()
     };
     
     // Native array mapping pushes exactly 1 row into the Supabase database returning it beautifully
@@ -89,7 +148,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, log: insertedLog });
   } catch (error) {
-    console.error(error);
+    console.error('Logs POST Error:', error);
     return NextResponse.json({ success: false, message: 'Server Error' }, { status: 500 });
   }
 }
@@ -111,7 +170,7 @@ export async function PUT(request: Request) {
       if (!log) return NextResponse.json({ success: false, message: 'Log not found' }, { status: 404 });
   
       let updateDoc: any = {};
-
+ 
       // Security Protocol logic calculating minimum mathematically acceptable parameters mapped directly across
       if (type === 'CHECKOUT') {
         const checkInTime = new Date(log.CheckInTime);
@@ -125,12 +184,31 @@ export async function PUT(request: Request) {
         updateDoc = {
            CheckOutTime: checkOutTime.toISOString(),
            SelfieOut: payload.SelfieOut,
-           ValidShift: true
+           ValidShift: true,
+           is_auto_checked_out: false // Explicitly ensure organic
         };
       } else if (type === 'MANAGER_COMMENT') {
         updateDoc = {
            ManagerComment: payload.ManagerComment
         };
+      } else if (type === 'HEARTBEAT') {
+        // CLIENT TELEMETRY HEARTBEAT PROTOCOL
+        const checkInTime = new Date(log.CheckInTime);
+        const now = new Date();
+        const diffHours = Math.abs(now.getTime() - checkInTime.getTime()) / 36e5;
+
+        if (diffHours >= 9) {
+          // Force automatic checkout at exactly 9 hours
+          updateDoc = {
+             CheckOutTime: new Date(checkInTime.getTime() + 9 * 36e5).toISOString(),
+             is_auto_checked_out: true,
+             ValidShift: false
+          };
+        } else {
+          updateDoc = {
+             last_active_ping: now.toISOString()
+          };
+        }
       }
       
       if (Object.keys(updateDoc).length > 0) {
@@ -148,7 +226,7 @@ export async function PUT(request: Request) {
 
       return NextResponse.json({ success: true, log: finalLog });
     } catch (error) {
-      console.error(error);
+      console.error('Logs PUT Error:', error);
       return NextResponse.json({ success: false, message: 'Server Error' }, { status: 500 });
     }
 }
