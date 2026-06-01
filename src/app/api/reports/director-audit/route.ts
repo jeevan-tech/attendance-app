@@ -6,7 +6,9 @@ export const dynamic = 'force-dynamic';
 
 const superAdmins = [
   'kanwar.manish@movate.com',
-  'baliji.jeevansaisantosh@movate.com'
+  'baliji.jeevansaisantosh@movate.com',
+  'rajsekhar.komaravelly@movate.com',
+  'venkat.singamareddy@movate.com'
 ];
 
 export async function GET(request: Request) {
@@ -14,23 +16,45 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const email = searchParams.get('email');
 
-    // SECURITY CHECK: Verify Managing Director or Super Admin privileges
-    if (!email || !superAdmins.includes(email.toLowerCase().trim())) {
+    if (!email) {
       return NextResponse.json(
-        { success: false, message: 'Forbidden: Access restricted to Managing Director and Admins.' },
+        { success: false, message: 'Forbidden: Email parameter is required.' },
+        { status: 400 }
+      );
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const isSuperAdmin = superAdmins.includes(normalizedEmail);
+
+    // Fetch all users to check manager credentials and resolve legacy properties
+    const resUsers = await supabase.from('users').select('UserEmail, Shift, ProjectName, ManagerEmail');
+    if (resUsers.error) throw resUsers.error;
+    const users = resUsers.data || [];
+
+    // Verify if the user is a manager or a superAdmin
+    const isManager = users.some(u => u.ManagerEmail?.toLowerCase().trim() === normalizedEmail);
+
+    if (!isSuperAdmin && !isManager) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden: Access restricted to Managers and Admins.' },
         { status: 403 }
       );
     }
 
-    // Parallel fetch logs and users to resolve legacy logs without scheduled_shift fields
-    const [resLogs, resUsers] = await Promise.all([
-      supabase.from('logs').select('*').order('CheckInTime', { ascending: false }),
-      supabase.from('users').select('UserEmail, Shift')
-    ]);
-
+    // Fetch all logs
+    const resLogs = await supabase.from('logs').select('*').order('CheckInTime', { ascending: false });
     if (resLogs.error) throw resLogs.error;
-    const logs = resLogs.data;
-    const users = resUsers.data;
+    let logs = resLogs.data || [];
+
+    // If regular manager, filter logs to only their subordinates' emails
+    if (!isSuperAdmin) {
+      const subordinateEmails = users
+        .filter(u => u.ManagerEmail?.toLowerCase().trim() === normalizedEmail)
+        .map(u => u.UserEmail?.toLowerCase().trim())
+        .filter(Boolean);
+
+      logs = logs.filter(log => log.UserEmail && subordinateEmails.includes(log.UserEmail.toLowerCase().trim()));
+    }
 
     // Scan for and auto-resolve any open shifts > 9 hours
     const now = new Date();
@@ -69,8 +93,10 @@ export async function GET(request: Request) {
     const records = processedLogs.map(log => {
       // Dynamic shift mapping for legacy logs that don't have scheduled_shift populated
       let scheduledShift = log.scheduled_shift;
+      const matchedUser = users ? users.find(u => u.UserEmail?.toLowerCase().trim() === log.UserEmail?.toLowerCase().trim()) : null;
+      const projectName = matchedUser?.ProjectName || 'Unassigned';
+
       if (!scheduledShift) {
-        const matchedUser = users ? users.find(u => u.UserEmail?.toLowerCase().trim() === log.UserEmail?.toLowerCase().trim()) : null;
         const shiftName = matchedUser?.Shift?.toLowerCase() || '';
 
         if (shiftName.includes('morning')) {
@@ -107,6 +133,8 @@ export async function GET(request: Request) {
         id: log.id,
         employee_name: log.EmployeeName || log.UserEmail || 'Unknown',
         email: log.UserEmail,
+        project_name: projectName,
+        location_status: log.LocationStatus || 'External Network',
         date: log.CheckInTime ? log.CheckInTime.substring(0, 10) : 'N/A',
         scheduled_shift: scheduledShift,
         actual_check_in: log.CheckInTime,
