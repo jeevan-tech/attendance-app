@@ -19,8 +19,10 @@ export default function ManagerDashboard() {
   const [auditRecords, setAuditRecords] = useState<any[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
-  const [auditDateFilter, setAuditDateFilter] = useState('');
+  const [auditStartDateFilter, setAuditStartDateFilter] = useState('');
+  const [auditEndDateFilter, setAuditEndDateFilter] = useState('');
   const [auditAutoFilter, setAuditAutoFilter] = useState<'All' | 'Yes' | 'No'>('All');
+  const [auditProjectFilter, setAuditProjectFilter] = useState('All');
   const [uploading, setUploading] = useState(false);
   
   // Project Insights State
@@ -75,11 +77,25 @@ export default function ManagerDashboard() {
   const exportAuditExcel = () => {
     const filtered = auditRecords.filter(rec => {
       const matchSearch = rec.employee_name.toLowerCase().includes(auditSearch.toLowerCase());
-      const matchDate = !auditDateFilter || rec.date === auditDateFilter;
+      const matchProject = auditProjectFilter === 'All' || rec.project_name === auditProjectFilter;
+      
+      const recordDate = new Date(rec.date);
+      let matchDate = true;
+      if (auditStartDateFilter) {
+        const start = new Date(auditStartDateFilter);
+        matchDate = matchDate && recordDate >= start;
+      }
+      if (auditEndDateFilter) {
+        const end = new Date(auditEndDateFilter);
+        end.setHours(23, 59, 59);
+        matchDate = matchDate && recordDate <= end;
+      }
+
       const matchAuto = auditAutoFilter === 'All' || 
          (auditAutoFilter === 'Yes' && rec.is_auto_checked_out) ||
          (auditAutoFilter === 'No' && !rec.is_auto_checked_out);
-      return matchSearch && matchDate && matchAuto;
+
+      return matchSearch && matchProject && matchDate && matchAuto;
     });
 
     const sheetData = filtered.map(rec => {
@@ -95,11 +111,13 @@ export default function ManagerDashboard() {
       return {
         "Employee Name": rec.employee_name,
         "Email Address": rec.email,
+        "Project": rec.project_name || 'Unassigned',
         "Date": rec.date,
         "Shift Assigned": rec.scheduled_shift ? `${rec.scheduled_shift.start} - ${rec.scheduled_shift.end}` : 'N/A',
         "Actual Check-In": checkInTime,
         "Actual Check-Out": checkOutTimeStr,
-        "Auto-Out?": rec.is_auto_checked_out ? "🟢 Yes" : "🔴 No",
+        "Auto-Out?": rec.is_auto_checked_out ? "Yes (System-Forced)" : "No (Organic)",
+        "Network Status": rec.location_status || 'External Network',
         "Actual Time Spent": rec.duration,
         "Heartbeat Telemetry (Last Active)": rec.last_active_ping ? new Date(rec.last_active_ping).toLocaleString() : 'N/A'
       };
@@ -396,7 +414,7 @@ export default function ManagerDashboard() {
                ⚙️ System Admin
            </button>
          )}
-         {user && ['kanwar.manish@movate.com', 'baliji.jeevansaisantosh@movate.com'].includes((user.Email || '').toLowerCase().trim()) && (
+         {user && (user.IsManager || ['kanwar.manish@movate.com', 'baliji.jeevansaisantosh@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com'].includes((user.Email || '').toLowerCase().trim())) && (
             <button className={`glass-btn ${activeTab === 'audit' ? 'success' : ''}`} onClick={() => setActiveTab('audit')}>
                 🔍 Shift Audit
             </button>
@@ -1488,16 +1506,40 @@ export default function ManagerDashboard() {
                   />
                </div>
                <div style={{ flex: 1, minWidth: '200px' }}>
-                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Filter by Date</label>
+                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Project Filter</label>
+                  <select 
+                     className="glass-input" 
+                     style={{ width: '100%', padding: '0.8rem' }} 
+                     value={auditProjectFilter} 
+                     onChange={e => setAuditProjectFilter(e.target.value)}
+                  >
+                     <option value="All">All Projects</option>
+                     {Array.from(new Set(auditRecords.map(rec => rec.project_name).filter(Boolean))).map(proj => (
+                        <option key={proj} value={proj}>{proj}</option>
+                     ))}
+                  </select>
+               </div>
+               <div style={{ flex: 1, minWidth: '150px' }}>
+                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Start Date</label>
                   <input 
                      type="date"
                      className="glass-input"
                      style={{ width: '100%', padding: '0.8rem' }}
-                     value={auditDateFilter}
-                     onChange={e => setAuditDateFilter(e.target.value)}
+                     value={auditStartDateFilter}
+                     onChange={e => setAuditStartDateFilter(e.target.value)}
                   />
                </div>
-               <div style={{ flex: 1, minWidth: '200px' }}>
+               <div style={{ flex: 1, minWidth: '150px' }}>
+                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>End Date</label>
+                  <input 
+                     type="date"
+                     className="glass-input"
+                     style={{ width: '100%', padding: '0.8rem' }}
+                     value={auditEndDateFilter}
+                     onChange={e => setAuditEndDateFilter(e.target.value)}
+                  />
+               </div>
+               <div style={{ flex: 1, minWidth: '180px' }}>
                   <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Auto-Checkout Status</label>
                   <select 
                      className="glass-input" 
@@ -1521,10 +1563,12 @@ export default function ManagerDashboard() {
                      <thead>
                         <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8 }}>
                            <th style={{ padding: '1.2rem 1rem' }}>Employee Name</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Project</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Shift Assigned</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Actual Check-In</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Actual Check-Out</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Auto-Out?</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Network Status</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Actual Time Spent</th>
                         </tr>
                      </thead>
@@ -1532,17 +1576,31 @@ export default function ManagerDashboard() {
                         {(() => {
                            const filtered = auditRecords.filter(rec => {
                               const matchSearch = rec.employee_name.toLowerCase().includes(auditSearch.toLowerCase());
-                              const matchDate = !auditDateFilter || rec.date === auditDateFilter;
+                              const matchProject = auditProjectFilter === 'All' || rec.project_name === auditProjectFilter;
+                              
+                              const recordDate = new Date(rec.date);
+                              let matchDate = true;
+                              if (auditStartDateFilter) {
+                                 const start = new Date(auditStartDateFilter);
+                                 matchDate = matchDate && recordDate >= start;
+                              }
+                              if (auditEndDateFilter) {
+                                 const end = new Date(auditEndDateFilter);
+                                 end.setHours(23, 59, 59);
+                                 matchDate = matchDate && recordDate <= end;
+                              }
+
                               const matchAuto = auditAutoFilter === 'All' || 
                                  (auditAutoFilter === 'Yes' && rec.is_auto_checked_out) ||
                                  (auditAutoFilter === 'No' && !rec.is_auto_checked_out);
-                              return matchSearch && matchDate && matchAuto;
+
+                              return matchSearch && matchProject && matchDate && matchAuto;
                            });
 
                            if (filtered.length === 0) {
                               return (
                                  <tr>
-                                    <td colSpan={6} style={{ padding: '3rem', textAlign: 'center', opacity: 0.5 }}>
+                                    <td colSpan={8} style={{ padding: '3rem', textAlign: 'center', opacity: 0.5 }}>
                                        No audit logs found matching the selected filters.
                                     </td>
                                  </tr>
@@ -1563,6 +1621,7 @@ export default function ManagerDashboard() {
                               return (
                                  <tr key={rec.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', transition: 'background 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                                     <td style={{ padding: '1.2rem 1rem', fontWeight: 700, color: 'white' }}>{rec.employee_name}</td>
+                                    <td style={{ padding: '1.2rem 1rem', fontWeight: '600', color: 'var(--primary-hover)' }}>{rec.project_name || 'Unassigned'}</td>
                                     <td style={{ padding: '1.2rem 1rem', opacity: 0.9 }}>
                                        {rec.scheduled_shift ? `${rec.scheduled_shift.start} - ${rec.scheduled_shift.end}` : 'N/A'}
                                     </td>
@@ -1578,6 +1637,11 @@ export default function ManagerDashboard() {
                                              🔴 No
                                           </span>
                                        )}
+                                    </td>
+                                    <td style={{ padding: '1.2rem 1rem' }}>
+                                       <span style={{ fontSize: '0.8rem', background: rec.location_status === 'Corporate Network' ? 'rgba(168,85,247,0.3)' : 'rgba(59,130,246,0.3)', border: `1px solid ${rec.location_status === 'Corporate Network' ? '#a855f7' : '#3b82f6'}`, padding: '0.3rem 0.6rem', borderRadius: '12px', whiteSpace: 'nowrap' }}>
+                                          {rec.location_status === 'Corporate Network' ? '🏢 Corporate' : '🏠 External'}
+                                       </span>
                                     </td>
                                     <td style={{ padding: '1.2rem 1rem', fontWeight: 800, color: rec.is_auto_checked_out ? '#f97316' : '#3b82f6' }}>
                                        {rec.duration}
