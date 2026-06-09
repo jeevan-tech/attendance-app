@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line, AreaChart, Area } from 'recharts';
 import * as xlsx from 'xlsx';
 
 export default function ManagerDashboard() {
@@ -364,6 +364,195 @@ export default function ManagerDashboard() {
       } catch(e) { alert('Failed to post message.'); }
   };
 
+  const handleInsightsUpload = async (file: File) => {
+    setInsightsUploading(true);
+    setInsightsUploadResults(null);
+    const reader = new FileReader();
+
+    reader.onload = async (evt) => {
+      try {
+        const bstr = evt.target?.result;
+        const wb = xlsx.read(bstr, { type: 'binary' });
+        
+        let totalInsertedCount = 0;
+        const projectMap: any = {};
+
+        const normalizeProjectName = (sheetName: string): string => {
+          const name = sheetName.trim().toLowerCase().replace(/[\s\/\-_]/g, '');
+          if (name.includes('campaignmanger') || name.includes('campaignmanager')) return 'Campaign Manger';
+          if (name.includes('mytech')) return 'My Tech';
+          if (name.includes('podspanner')) return 'Podspanner';
+          if (name.includes('monarch')) return 'monarch';
+          if (name.includes('binfs')) return 'BinFs';
+          if (name.includes('buganizer') || name.includes('taskflow')) return 'Taskflow/Bugnaizer';
+          if (name.includes('rollouts')) return 'Roll Outs';
+          if (name.includes('monitoring') || name.includes('monitioring')) return 'Monitoring';
+          if (name.includes('pipercitc')) return 'Piper/Citc';
+          if (name.includes('bugsall')) return 'All';
+          return sheetName.trim();
+        };
+
+        const normalizeRow = (row: any) => {
+          const norm: any = {};
+          for (const key of Object.keys(row)) {
+            const cleanKey = key.toLowerCase().trim().replace(/[\s\._\-]/g, '');
+            const val = row[key];
+            
+            if (cleanKey === 'month') {
+              norm.month = String(val).trim();
+            } else if (cleanKey === 'product') {
+              norm.product = String(val).trim();
+            } else if (['totalbugs', 'totalnobugs', 'totalbugs/yaqs'].includes(cleanKey)) {
+              norm.total_bugs = Number(val) || 0;
+            } else if (['totalyaqs', 'totalyaqstriaged'].includes(cleanKey)) {
+              norm.total_yaqs = Number(val) || 0;
+            } else if (['escalated', 'escalatedtodev', 'escalatedtodevteam', 'escalatedto'].includes(cleanKey)) {
+              norm.escalated = Number(val) || 0;
+            } else if (['routed', 'routedtodev', 'routedtodevteam'].includes(cleanKey)) {
+              norm.routed = Number(val) || 0;
+            } else if (['resolvedbypc', 'handledbypc', 'resolvedbypcteam', 'handledbypcteam', 'pcanswered', 'resolvedbypc_team', 'handledbypc_team'].includes(cleanKey)) {
+              norm.pc_handled = Number(val) || 0;
+            } else if (['handledbydevteam', 'handledbydev', 'enganswered', 'engganswered', 'engganswered%'].includes(cleanKey)) {
+              norm.dev_handled = Number(val) || 0;
+            } else if (cleanKey === 'communityanswered') {
+              norm.community_answered = Number(val) || 0;
+            } else if (cleanKey === 'csat') {
+              norm.csat = Number(val) || 0;
+            } else if (cleanKey === 'dsat') {
+              norm.dsat = Number(val) || 0;
+            } else if (cleanKey === 'csat%') {
+              norm.csat_pct = Number(val) || 0;
+            } else if (cleanKey === 'pchandled%' || cleanKey === 'pcanswered%') {
+              norm.pc_handled_pct = Number(val) || 0;
+            } else if (cleanKey === 'devrouted%') {
+              norm.dev_routed_pct = Number(val) || 0;
+            } else if (cleanKey === 'devhandled%') {
+              norm.dev_handled_pct = Number(val) || 0;
+            }
+          }
+          if (norm.total_bugs === undefined && norm.total_yaqs !== undefined) norm.total_bugs = norm.total_yaqs;
+          if (norm.total_yaqs === undefined && norm.total_bugs !== undefined) norm.total_yaqs = norm.total_bugs;
+          return norm;
+        };
+
+        for (const sheetName of wb.SheetNames) {
+            if (sheetName.toLowerCase().includes('deprecated')) continue;
+            const ws = wb.Sheets[sheetName];
+            const rawRows = (xlsx.utils.sheet_to_json(ws, { header: 1 }) || []) as any[][];
+            if (rawRows.length === 0) continue;
+            
+            const pName = normalizeProjectName(sheetName);
+            
+            // Find header row
+            let headerRowIdx = -1;
+            for (let r = 0; r < rawRows.length; r++) {
+                const row = rawRows[r] as any[];
+                if (row && row.length > 0) {
+                    const rowStr = row.map((c: any) => String(c || '').toLowerCase()).join(' ');
+                    if (rowStr.includes('month') || rowStr.includes('product')) {
+                        headerRowIdx = r;
+                        break;
+                    }
+                }
+            }
+            if (headerRowIdx === -1) headerRowIdx = 0;
+            const headers = (rawRows[headerRowIdx] as any[]).map((h: any) => String(h || '').trim());
+            
+            const parsedRows: any[] = [];
+            for (let r = headerRowIdx + 1; r < rawRows.length; r++) {
+                const row = rawRows[r] as any[];
+                if (!row || row.length === 0) continue;
+                const firstCell = String(row[0] || '').trim();
+                if (!firstCell || firstCell.toLowerCase().includes('total') || firstCell.toLowerCase().includes('grand')) continue;
+                
+                const rowObj: any = {};
+                headers.forEach((h: any, idx: number) => {
+                    if (h) rowObj[h] = row[idx];
+                });
+                
+                const norm = normalizeRow(rowObj);
+                if (norm.month || norm.product) {
+                    parsedRows.push(norm);
+                }
+            }
+            
+            if (parsedRows.length > 0) {
+                if (!projectMap[pName]) projectMap[pName] = [];
+                projectMap[pName] = projectMap[pName].concat(parsedRows);
+            }
+        }
+
+        for (const pName of Object.keys(projectMap)) {
+            const parsedRows = projectMap[pName];
+            const total_volume = parsedRows;
+            
+            let totalPc = 0;
+            let totalDev = 0;
+            let totalComm = 0;
+            
+            parsedRows.forEach((row: any) => {
+                totalPc += (row.pc_handled || 0);
+                totalDev += (row.dev_handled || 0);
+                totalComm += (row.community_answered || 0);
+            });
+            
+            const taxonomy = [
+                { name: 'PC Handled', value: totalPc },
+                { name: 'Dev Handled', value: totalDev }
+            ];
+            if (totalComm > 0) taxonomy.push({ name: 'Community', value: totalComm });
+            
+            const monthlyAgg: any = {};
+            parsedRows.forEach((row: any) => {
+                const key = row.month || row.product || 'Unknown';
+                if (!monthlyAgg[key]) {
+                    monthlyAgg[key] = {
+                        bugs: 0,
+                        resolutions: 0,
+                        month: row.month || 'All',
+                        date: row.month || 'All'
+                    };
+                }
+                monthlyAgg[key].bugs += (row.total_bugs || row.total_yaqs || 0);
+                monthlyAgg[key].resolutions += ((row.pc_handled || 0) + (row.dev_handled || 0));
+            });
+            
+            const defects = Object.keys(monthlyAgg).map(key => ({
+                name: key,
+                date: monthlyAgg[key].date,
+                bugs: monthlyAgg[key].bugs,
+                resolutions: monthlyAgg[key].resolutions,
+                month: monthlyAgg[key].month,
+                employee: 'All'
+            }));
+            
+            const payload = {
+                project_name: pName,
+                total_volume,
+                taxonomy,
+                defects
+            };
+            
+            await fetch('/api/analytics', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ payload })
+            });
+            totalInsertedCount++;
+        }
+
+        setInsightsUploadResults({ sheetsProcessed: totalInsertedCount });
+        fetchData(user.Email);
+      } catch (err) { 
+        alert('Error parsing Analytics XLS logic.'); 
+        console.error(err); 
+      } finally { 
+        setInsightsUploading(false); 
+      }
+    };
+    reader.readAsBinaryString(file);
+  };
+
   const logout = () => {
     localStorage.removeItem('currentUser');
     router.push('/');
@@ -558,183 +747,501 @@ export default function ManagerDashboard() {
               </div>
             </div>
           </div>
-         </div>
-      )}
+        </div>
+       )}
 
       {/* TAB: VISUAL ANALYTICS */}
       {activeTab === 'insights' && (
-         <div style={{ animation: 'fadeIn 0.3s ease-out' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px', flexWrap: 'wrap', gap: '1rem' }}>
+         <div style={{ animation: 'fadeIn 0.3s ease-out', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+            
+            {/* Top Interactive Control Bar */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.05)', flexWrap: 'wrap', gap: '1rem' }}>
                <div>
-                  <h3 style={{ margin: 0, color: '#00C49F' }}>Data Visualization Matrix</h3>
-                  <p style={{ opacity: 0.7, margin: '0.2rem 0 0 0', fontSize: '0.9rem' }}>Aggregate and inspect macro performance data piped automatically from Admin Excel ingest.</p>
+                  <h3 style={{ margin: 0, color: 'var(--success-color)' }}>Project Insights Dashboard</h3>
+                  <p style={{ opacity: 0.7, margin: '0.2rem 0 0 0', fontSize: '0.9rem' }}>World-class visual analytics extracted dynamically from spreadsheet telemetry.</p>
                </div>
-               <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                   <select className="glass-input" style={{ width: '180px', padding: '0.8rem' }} value={insightTimeFilter} onChange={(e) => setInsightTimeFilter(e.target.value)}>
-                       <option value="All">All Months</option>
-                       {Array.from(new Set(activeInsight?.defects?.map((d:any) => d.month).filter(Boolean))).map(m => <option key={m as string} value={m as string}>{m as string}</option>)}
-                   </select>
-                   <select className="glass-input" style={{ width: '180px', padding: '0.8rem' }} value={insightEmployeeFilter} onChange={(e) => setInsightEmployeeFilter(e.target.value)}>
-                       <option value="All">All Personnel</option>
-                       {Array.from(new Set(activeInsight?.defects?.map((d:any) => d.employee).filter(Boolean))).map(emp => <option key={emp as string} value={emp as string}>{emp as string}</option>)}
-                   </select>
-                   <select className="glass-input" style={{ width: '180px', padding: '0.8rem', borderColor: '#00C49F' }} value={insightProjectFilter} onChange={(e) => setInsightProjectFilter(e.target.value)}>
-                       <option value="All">All Projects</option>
-                       {Array.from(new Set(insights.map(i => i.project_name))).map(pName => <option key={pName as string} value={pName as string}>{pName as string}</option>)}
+               <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                   <label style={{ fontSize: '0.9rem', opacity: 0.8 }}>Select Project Focus:</label>
+                   <select 
+                      className="glass-input" 
+                      style={{ width: '220px', padding: '0.8rem', borderColor: 'var(--success-color)', fontSize: '0.95rem' }} 
+                      value={insightProjectFilter} 
+                      onChange={(e) => setInsightProjectFilter(e.target.value)}
+                   >
+                       <option value="All">All Projects (Overview)</option>
+                       {Array.from(new Set(insights.map(i => i.project_name))).map(pName => (
+                           <option key={pName as string} value={pName as string}>{pName as string}</option>
+                       ))}
                    </select>
                </div>
             </div>
 
+            {/* Embedded Uploader Drawer */}
+            <div className="glass-panel" style={{ padding: '1.5rem', border: '1px dashed var(--success-color)', borderRadius: '16px', background: 'rgba(34, 197, 94, 0.03)' }}>
+               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+                  <div>
+                     <h4 style={{ margin: 0, color: 'var(--success-color)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        📥 Dynamic Project Insights Uploader
+                     </h4>
+                     <p style={{ fontSize: '0.85rem', opacity: 0.8, margin: '0.2rem 0 0 0' }}>
+                        Select the <code>Bugs & YAQS Progress sheet</code> to update the visual intelligence engine.
+                     </p>
+                  </div>
+                  <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                     <input 
+                       type="file" 
+                       accept=".xlsx, .xls"
+                       className="glass-input" 
+                       style={{ maxWidth: '280px', padding: '0.5rem' }}
+                       onChange={(e) => {
+                          if (e.target.files && e.target.files[0]) {
+                             handleInsightsUpload(e.target.files[0]);
+                          }
+                       }}
+                     />
+                     {insightsUploading && <span style={{ color: 'var(--success-color)', fontWeight: 'bold' }}>Parsing Sheet...</span>}
+                  </div>
+               </div>
+               {insightsUploadResults && (
+                  <div style={{ marginTop: '1rem', fontSize: '0.9rem', color: 'var(--success-color)' }}>
+                     ✓ Mapped <strong>{insightsUploadResults.sheetsProcessed}</strong> project analytics records successfully.
+                  </div>
+               )}
+            </div>
+
             {insights.length === 0 && (
-                <div className="glass-panel" style={{ padding: '3rem', textAlign: 'center' }}>
-                   <p style={{ fontSize: '1.1rem', opacity: 0.7 }}>No Project Insights uploaded yet.</p>
-                   {((user?.Email || user?.UserEmail || '')?.toLowerCase().trim() === 'baliji.jeevansaisantosh@movate.com') && (
-                      <button onClick={() => setActiveTab('admin')} className="glass-btn success" style={{ marginTop: '1rem', padding: '0.8rem 2rem' }}>Go to Uploader</button>
-                   )}
+                <div className="glass-panel" style={{ padding: '4rem 2rem', textAlign: 'center' }}>
+                   <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>📈</div>
+                   <h3>Ready to Initialize Dashboard</h3>
+                   <p style={{ opacity: 0.7, maxWidth: '500px', margin: '0.5rem auto 1.5rem' }}>
+                      Please select and upload your attendance/bug Excel spreadsheet in the uploader above to populate visual insights.
+                   </p>
                 </div>
             )}
 
-            {activeInsight && insights.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-                    <div className="grid-2">
-                        {/* TOTAL VOLUME BOX */}
-                        <div className="glass-panel">
-                            <h3>High-Level Volume Metric</h3>
-                            <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '2rem' }}>Summation of overarching task workloads assigned structurally.</p>
-                            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-                                {(() => {
-                                    const filteredVolumeArr = Array.isArray(activeInsight.total_volume) 
-                                        ? activeInsight.total_volume.filter((v:any) => insightTimeFilter === 'All' || v.month === insightTimeFilter) 
-                                        : [];
-                                        
-                                    const aggregatedStats: any = {};
-                                    filteredVolumeArr.forEach((v:any) => {
-                                        Object.keys(v.stats || {}).forEach(k => {
-                                            aggregatedStats[k] = (aggregatedStats[k] || 0) + v.stats[k];
-                                        });
-                                    });
-                                    
-                                    // Fallback for legacy JSONB objects previously uploaded before the table 1 fix
-                                    const activeStats = Object.keys(aggregatedStats).length > 0 ? aggregatedStats : (!Array.isArray(activeInsight.total_volume) ? activeInsight.total_volume : {});
-                                    
-                                    const keys = Object.keys(activeStats || {});
-                                    if (keys.length === 0) return <p style={{ opacity: 0.5 }}>No volume keys parsed from Excel sheet matching filter.</p>;
-                                    return keys.map((key, idx) => (
-                                        <div key={idx} style={{ padding: '2rem', background: 'rgba(255,255,255,0.05)', borderRadius: '16px', minWidth: '150px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                            <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem', color: Object.values(TAXONOMY_COLORS)[idx % TAXONOMY_COLORS.length] }}>
-                                                {typeof activeStats[key] === 'number' ? '🔥' : '📈'}
-                                            </div>
-                                            <h2 style={{ margin: 0, fontSize: '2.2rem' }}>{activeStats[key]}</h2>
-                                            <span style={{ opacity: 0.7, fontSize: '0.9rem', marginTop: '0.5rem', textAlign: 'center' }}>{key}</span>
-                                        </div>
-                                    ));
-                                })()}
-                            </div>
-                        </div>
-
-                        {/* TAXONOMY DISTRIBUTION */}
-                        <div className="glass-panel">
-                            <h3>Classification Taxonomy</h3>
-                            <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1rem' }}>Task categorization proportions directly extrapolated.</p>
-                            <div style={{ height: '350px', width: '100%', paddingTop: '1rem' }}>
-                              {(() => {
-                                const taxonomyArr = activeInsight.taxonomy?.filter((t:any) => insightTimeFilter === 'All' || String(t.month).includes(insightTimeFilter) || t.month === 'All' || !t.month) || [];
-                                if (taxonomyArr.length > 0) {
-                                  return (
-                                    <ResponsiveContainer>
-                                      <PieChart>
-                                        <defs>
-                                          {TAXONOMY_COLORS.map((color, index) => (
-                                            <linearGradient key={`grad-${index}`} id={`colorUv-${index}`} x1="0" y1="0" x2="0" y2="1">
-                                              <stop offset="5%" stopColor={color} stopOpacity={1}/>
-                                              <stop offset="95%" stopColor={color} stopOpacity={0.6}/>
-                                            </linearGradient>
-                                          ))}
-                                        </defs>
-                                        <Pie 
-                                           data={taxonomyArr} dataKey="value" nameKey="name" 
-                                           cx="50%" cy="40%" innerRadius={40} outerRadius={80} 
-                                           label={{ fill: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 'bold' }} 
-                                           labelLine={{ stroke: 'rgba(255,255,255,0.4)', strokeWidth: 1 }}
-                                           paddingAngle={4}
-                                           stroke="rgba(0,0,0,0)"
-                                           isAnimationActive={true} animationBegin={200} animationDuration={1500} animationEasing="ease-out"
-                                        >
-                                          {taxonomyArr.map((entry: any, index: number) => (
-                                            <Cell key={`cell-${index}`} fill={`url(#colorUv-${index % TAXONOMY_COLORS.length})`} />
-                                          ))}
-                                        </Pie>
-                                        <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.5)', color: 'white' }} itemStyle={{ fontWeight: 'bold' }} />
-                                        <Legend wrapperStyle={{ paddingTop: '10px', fontSize: '0.8rem' }} iconType="circle" />
-                                      </PieChart>
-                                    </ResponsiveContainer>
-                                  );
-                                }
-                                return <p style={{ opacity: 0.5, textAlign: 'center' }}>Taxonomy matrix arrays undetectable from Excel structure.</p>;
-                              })()}
-                            </div>
-                        </div>
-                    </div>
-
-                     {/* DEFECT AND PERFORMANCE GRAPH */}
-                    <div className="glass-panel">
-                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
-                             <div>
-                               <h3 style={{ margin: 0 }}>Defect Lifecycle Breakdown</h3>
-                               <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: '0.2rem 0 0 0' }}>Performance pipeline bug detection vs actual assigned resolution counts.</p>
-                             </div>
-                             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                                 <select className="glass-input" style={{ width: '150px', padding: '0.6rem', fontSize: '0.9rem' }} value={defectDateFilter} onChange={(e) => setDefectDateFilter(e.target.value)}>
-                                     <option value="All">All Dates</option>
-                                     {Array.from(new Set(activeInsight?.defects?.map((d:any) => d.date).filter(Boolean))).map(d => <option key={d as string} value={d as string}>{d as string}</option>)}
-                                 </select>
-                             </div>
-                         </div>
-                         <div style={{ height: '350px', width: '100%' }}>
-                            {(() => {
-                               const defectArr = activeInsight.defects?.filter((d:any) => {
-                                  const matchMonth = insightTimeFilter === 'All' || d.month === insightTimeFilter;
-                                  const matchEmp = insightEmployeeFilter === 'All' || d.employee === insightEmployeeFilter;
-                                  const matchDate = defectDateFilter === 'All' || d.date === defectDateFilter;
-                                  return matchMonth && matchEmp && matchDate;
-                               }) || [];
-                               
-                               if (defectArr.length > 0) {
+            {insights.length > 0 && (
+                <>
+                   {insightProjectFilter === 'All' ? (
+                       /* GLOBAL OVERVIEW DASHBOARD */
+                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                           {/* KPIs Row */}
+                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.5rem' }}>
+                               {(() => {
+                                   const activeProjects = insights.filter(i => i.project_name !== 'All');
+                                   let totalBugs = 0;
+                                   let totalYaqs = 0;
+                                   let sumPcPct = 0;
+                                   let countPcPct = 0;
+                                   
+                                   activeProjects.forEach(proj => {
+                                       const vols = proj.total_volume || [];
+                                       const isYaq = ['podspanner', 'monarch', 'roll outs', 'monitoring'].includes(proj.project_name.toLowerCase());
+                                       vols.forEach((row: any) => {
+                                           if (isYaq) {
+                                               totalYaqs += (row.total_yaqs || 0);
+                                           } else {
+                                               totalBugs += (row.total_bugs || 0);
+                                           }
+                                           if (row.pc_handled_pct !== undefined) {
+                                               sumPcPct += row.pc_handled_pct;
+                                               countPcPct++;
+                                           }
+                                       });
+                                   });
+                                   
+                                   const avgPcPct = countPcPct > 0 ? (sumPcPct / countPcPct * 100).toFixed(1) : '0';
                                    return (
-                                       <ResponsiveContainer>
-                                          <BarChart data={defectArr} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                                            <defs>
-                                              <linearGradient id="colorBugs" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="5%" stopColor="#ef4444" stopOpacity={0.9}/>
-                                                <stop offset="95%" stopColor="#b91c1c" stopOpacity={0.7}/>
-                                              </linearGradient>
-                                              <linearGradient id="colorRes" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="5%" stopColor="#10b981" stopOpacity={0.9}/>
-                                                <stop offset="95%" stopColor="#047857" stopOpacity={0.7}/>
-                                              </linearGradient>
-                                            </defs>
-                                            <CartesianGrid strokeDasharray="4 4" stroke="rgba(255,255,255,0.08)" vertical={false} />
-                                            <XAxis dataKey={insightEmployeeFilter !== 'All' ? "date" : "name"} stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dy={10} tick={{fontSize: 10}} />
-                                            <YAxis stroke="rgba(255,255,255,0.7)" axisLine={false} tickLine={false} dx={-10} />
-                                            <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.4)', color: 'white' }} />
-                                            <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle" />
-                                            <Bar dataKey="bugs" fill="url(#colorBugs)" name="Bug Count" radius={[6, 6, 0, 0]} isAnimationActive={true} animationBegin={300} animationDuration={1200} />
-                                            {/* We only render resolution if it's different to prevent overlapping bars natively */}
-                                            {defectArr.some((d:any) => d.resolutions && d.resolutions !== d.bugs) && (
-                                                <Bar dataKey="resolutions" fill="url(#colorRes)" name="Resolutions Authored" radius={[6, 6, 0, 0]} isAnimationActive={true} animationBegin={600} animationDuration={1200} />
-                                            )}
-                                          </BarChart>
-                                       </ResponsiveContainer>
+                                       <>
+                                           <div className="glass-panel" style={{ position: 'relative', borderLeft: '4px solid var(--primary-color)' }}>
+                                               <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Tracked Projects</h4>
+                                               <h2 style={{ fontSize: '2.5rem', color: 'var(--primary-hover)', margin: '0.5rem 0' }}>{activeProjects.length}</h2>
+                                               <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>Active project portfolios</p>
+                                           </div>
+                                           <div className="glass-panel" style={{ position: 'relative', borderLeft: '4px solid var(--danger-color)' }}>
+                                               <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Total Bugs Logged</h4>
+                                               <h2 style={{ fontSize: '2.5rem', color: 'var(--danger-color)', margin: '0.5rem 0' }}>{totalBugs}</h2>
+                                               <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>Across all bug tracking projects</p>
+                                           </div>
+                                           <div className="glass-panel" style={{ position: 'relative', borderLeft: '4px solid #3b82f6' }}>
+                                               <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Total YAQs Handled</h4>
+                                               <h2 style={{ fontSize: '2.5rem', color: '#60a5fa', margin: '0.5rem 0' }}>{totalYaqs}</h2>
+                                               <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>Across Q&A and support teams</p>
+                                           </div>
+                                           <div className="glass-panel" style={{ position: 'relative', borderLeft: '4px solid var(--success-color)' }}>
+                                               <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Avg PC Resolution Rate</h4>
+                                               <h2 style={{ fontSize: '2.5rem', color: 'var(--success-color)', margin: '0.5rem 0' }}>{avgPcPct}%</h2>
+                                               <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>Overall team handling efficiency</p>
+                                           </div>
+                                       </>
                                    );
+                               })()}
+                           </div>
+
+                           {/* Comparative Charts Grid */}
+                           <div className="grid-2">
+                               {/* Project Workloads Comparative Bar Chart */}
+                               <div className="glass-panel" style={{ height: '400px', display: 'flex', flexDirection: 'column' }}>
+                                   <h3>Comparative Project Workloads</h3>
+                                   <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>Total volume of bugs/YAQs handled per project portfolio.</p>
+                                   <div style={{ flex: 1, width: '100%' }}>
+                                       {(() => {
+                                           const chartData = insights
+                                               .filter(i => i.project_name !== 'All')
+                                               .map(proj => {
+                                                   const vols = proj.total_volume || [];
+                                                   let sum = 0;
+                                                   vols.forEach((r: any) => {
+                                                       sum += (r.total_bugs || r.total_yaqs || 0);
+                                                   });
+                                                   return { name: proj.project_name, volume: sum };
+                                               });
+                                           return (
+                                               <ResponsiveContainer>
+                                                   <BarChart data={chartData} layout="vertical" margin={{ left: 10, right: 30, top: 10, bottom: 10 }}>
+                                                       <XAxis type="number" stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                       <YAxis type="category" dataKey="name" stroke="rgba(255,255,255,0.7)" width={120} axisLine={false} tickLine={false} tick={{fontSize: 10}} />
+                                                       <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                       <Bar dataKey="volume" fill="var(--primary-color)" radius={[0, 6, 6, 0]}>
+                                                           {chartData.map((entry, index) => (
+                                                               <Cell key={`cell-${index}`} fill={TAXONOMY_COLORS[index % TAXONOMY_COLORS.length]} />
+                                                           ))}
+                                                       </Bar>
+                                                   </BarChart>
+                                               </ResponsiveContainer>
+                                           );
+                                       })()}
+                                   </div>
+                               </div>
+
+                               {/* Comparative Handling Efficiency */}
+                               <div className="glass-panel" style={{ height: '400px', display: 'flex', flexDirection: 'column' }}>
+                                   <h3>Team Performance Index</h3>
+                                   <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>Comparative PC Handled % and Escalation % across projects.</p>
+                                   <div style={{ flex: 1, width: '100%' }}>
+                                       {(() => {
+                                           const chartData = insights
+                                               .filter(i => i.project_name !== 'All')
+                                               .map(proj => {
+                                                   const vols = proj.total_volume || [];
+                                                   let sumPc = 0, countPc = 0;
+                                                   let sumEsc = 0, countEsc = 0;
+                                                   vols.forEach((r: any) => {
+                                                       if (r.pc_handled_pct !== undefined) {
+                                                           sumPc += r.pc_handled_pct;
+                                                           countPc++;
+                                                       }
+                                                       if (r.dev_routed_pct !== undefined) {
+                                                           sumEsc += r.dev_routed_pct;
+                                                           countEsc++;
+                                                       } else if (r.escalated !== undefined && (r.total_bugs || r.total_yaqs)) {
+                                                           sumEsc += r.escalated / (r.total_bugs || r.total_yaqs);
+                                                           countEsc++;
+                                                       }
+                                                   });
+                                                   return {
+                                                       name: proj.project_name,
+                                                       pc_handled: countPc > 0 ? Number((sumPc / countPc * 100).toFixed(1)) : 0,
+                                                       escalated: countEsc > 0 ? Number((sumEsc / countEsc * 100).toFixed(1)) : 0
+                                                   };
+                                               });
+                                           return (
+                                               <ResponsiveContainer>
+                                                   <BarChart data={chartData} margin={{ top: 10, right: 30, left: 10, bottom: 10 }}>
+                                                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" vertical={false} />
+                                                       <XAxis dataKey="name" stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} tick={{fontSize: 9}} />
+                                                       <YAxis stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} unit="%" />
+                                                       <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                       <Legend verticalAlign="bottom" height={36} />
+                                                       <Bar dataKey="pc_handled" fill="var(--success-color)" name="PC Handled %" radius={[4, 4, 0, 0]} />
+                                                       <Bar dataKey="escalated" fill="var(--danger-color)" name="Escalation Rate %" radius={[4, 4, 0, 0]} />
+                                                   </BarChart>
+                                               </ResponsiveContainer>
+                                           );
+                                       })()}
+                                   </div>
+                               </div>
+                           </div>
+
+                           {/* Overview Data Grid Table */}
+                           <div className="glass-panel" style={{ overflowX: 'auto' }}>
+                               <h3>Project Portfolio Summary</h3>
+                               <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '1.5rem', textAlign: 'left' }}>
+                                   <thead>
+                                       <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8, fontSize: '0.9rem' }}>
+                                           <th style={{ padding: '1rem' }}>Project Name</th>
+                                           <th style={{ padding: '1rem' }}>Total Workload</th>
+                                           <th style={{ padding: '1rem' }}>PC Handled</th>
+                                           <th style={{ padding: '1rem' }}>Escalated to Dev</th>
+                                           <th style={{ padding: '1rem' }}>PC Efficiency Rate</th>
+                                           <th style={{ padding: '1rem' }}>Quality (CSAT)</th>
+                                       </tr>
+                                   </thead>
+                                   <tbody>
+                                       {insights.filter(i => i.project_name !== 'All').map((proj, idx) => {
+                                           const vols = proj.total_volume || [];
+                                           const isYaq = ['podspanner', 'monarch', 'roll outs', 'monitoring'].includes(proj.project_name.toLowerCase());
+                                           let totalVolume = 0;
+                                           let totalPc = 0;
+                                           let totalEsc = 0;
+                                           let sumCsat = 0, countCsat = 0;
+                                           
+                                           vols.forEach((r: any) => {
+                                               totalVolume += (r.total_bugs || r.total_yaqs || 0);
+                                               totalPc += (r.pc_handled || 0);
+                                               totalEsc += (r.escalated || 0);
+                                               if (r.csat !== undefined && r.csat > 0) {
+                                                   sumCsat += r.csat_pct || (r.csat / (r.csat + (r.dsat || 0)));
+                                                   countCsat++;
+                                               }
+                                           });
+                                           
+                                           const efficiency = totalVolume > 0 ? (totalPc / totalVolume * 100).toFixed(1) : '0.0';
+                                           const csatVal = countCsat > 0 ? (sumCsat / countCsat * 100).toFixed(0) + '%' : 'N/A';
+
+                                           return (
+                                               <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: '0.95rem' }}>
+                                                   <td style={{ padding: '1rem', fontWeight: 'bold' }}>{proj.project_name}</td>
+                                                   <td style={{ padding: '1rem' }}>{totalVolume} {isYaq ? 'YAQs' : 'Bugs'}</td>
+                                                   <td style={{ padding: '1rem' }}>{totalPc}</td>
+                                                   <td style={{ padding: '1rem' }}>{totalEsc}</td>
+                                                   <td style={{ padding: '1rem', color: Number(efficiency) > 75 ? 'var(--success-color)' : 'orange' }}>{efficiency}%</td>
+                                                   <td style={{ padding: '1rem' }}>{csatVal}</td>
+                                               </tr>
+                                           );
+                                       })}
+                                   </tbody>
+                               </table>
+                           </div>
+                       </div>
+                   ) : (
+                       /* PROJECT SPECIFIC DASHBOARD */
+                       (() => {
+                           const activeInsight = insights.find(i => i.project_name === insightProjectFilter);
+                           if (!activeInsight) return <p style={{ opacity: 0.5 }}>Project data not found.</p>;
+                           
+                           const isYaqProject = ['podspanner', 'monarch', 'roll outs', 'monitoring'].includes(activeInsight.project_name.toLowerCase()) || 
+                               activeInsight.total_volume?.some((r: any) => r.total_yaqs > 0 || r.csat !== undefined);
+                           
+                           // Metrics Aggregation
+                           const vols = activeInsight.total_volume || [];
+                           let totalVolume = 0;
+                           let totalPc = 0;
+                           let totalEsc = 0;
+                           let totalDev = 0;
+                           let totalComm = 0;
+                           let sumCsat = 0, sumDsat = 0;
+                           let sumCsatPct = 0, countCsatPct = 0;
+                           
+                           vols.forEach((r: any) => {
+                               totalVolume += (r.total_bugs || r.total_yaqs || 0);
+                               totalPc += (r.pc_handled || 0);
+                               totalEsc += (r.escalated || 0);
+                               totalDev += (r.dev_handled || 0);
+                               totalComm += (r.community_answered || 0);
+                               sumCsat += (r.csat || 0);
+                               sumDsat += (r.dsat || 0);
+                               if (r.csat_pct !== undefined && r.csat_pct > 0) {
+                                   sumCsatPct += r.csat_pct;
+                                   countCsatPct++;
+                               } else if (r.csat !== undefined && (r.csat + r.dsat) > 0) {
+                                   sumCsatPct += r.csat / (r.csat + r.dsat);
+                                   countCsatPct++;
                                }
-                               return <p style={{ opacity: 0.5, textAlign: 'center' }}>Defect/Bug metrics absent structurally from upload or removed via filter.</p>;
-                            })()}
-                         </div>
-                    </div>
-                </div>
-            )}
-         </div>
-      )}
+                           });
+                           
+                           const pcPct = totalVolume > 0 ? (totalPc / totalVolume * 100).toFixed(1) : '0.0';
+                           const escPct = totalVolume > 0 ? (totalEsc / totalVolume * 100).toFixed(1) : '0.0';
+                           const csatAvgPct = countCsatPct > 0 ? (sumCsatPct / countCsatPct * 100).toFixed(1) : (sumCsat + sumDsat > 0 ? (sumCsat / (sumCsat + sumDsat) * 100).toFixed(1) : 'N/A');
+
+                           return (
+                               <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                                   {/* KPI Cards Row */}
+                                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.5rem' }}>
+                                       <div className="glass-panel" style={{ borderLeft: '4px solid var(--primary-color)' }}>
+                                           <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>{isYaqProject ? 'Total YAQs Logged' : 'Total Bugs Logged'}</h4>
+                                           <h2 style={{ fontSize: '2.5rem', color: '#fff', margin: '0.5rem 0' }}>{totalVolume}</h2>
+                                           <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>Total volume over all months</p>
+                                       </div>
+                                       <div className="glass-panel" style={{ borderLeft: '4px solid var(--success-color)' }}>
+                                           <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>PC Resolved / Handled</h4>
+                                           <h2 style={{ fontSize: '2.5rem', color: 'var(--success-color)', margin: '0.5rem 0' }}>{totalPc}</h2>
+                                           <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>{pcPct}% of total volume</p>
+                                       </div>
+                                       <div className="glass-panel" style={{ borderLeft: '4px solid var(--danger-color)' }}>
+                                           <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Escalated to Dev Team</h4>
+                                           <h2 style={{ fontSize: '2.5rem', color: 'var(--danger-color)', margin: '0.5rem 0' }}>{totalEsc}</h2>
+                                           <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>{escPct}% escalation rate</p>
+                                       </div>
+                                       {isYaqProject ? (
+                                           <div className="glass-panel" style={{ borderLeft: '4px solid #60a5fa' }}>
+                                               <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Customer CSAT (Avg)</h4>
+                                               <h2 style={{ fontSize: '2.5rem', color: '#60a5fa', margin: '0.5rem 0' }}>{csatAvgPct}{csatAvgPct !== 'N/A' ? '%' : ''}</h2>
+                                               <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>CSAT: {sumCsat} | DSAT: {sumDsat}</p>
+                                           </div>
+                                       ) : (
+                                           <div className="glass-panel" style={{ borderLeft: '4px solid #a855f7' }}>
+                                               <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Direct Dev Handled</h4>
+                                               <h2 style={{ fontSize: '2.5rem', color: '#d8b4fe', margin: '0.5rem 0' }}>{totalDev}</h2>
+                                               <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>Resolved natively by Engineering</p>
+                                           </div>
+                                       )}
+                                   </div>
+
+                                   {/* Charts Grid */}
+                                   <div className="grid-2">
+                                       {/* Chart 1: Monthly Volume Area Chart */}
+                                       <div className="glass-panel" style={{ height: '380px', display: 'flex', flexDirection: 'column' }}>
+                                           <h3>Monthly Volume Trends</h3>
+                                           <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>Monthly traffic distribution of {isYaqProject ? 'YAQs' : 'Bugs'} over time.</p>
+                                           <div style={{ flex: 1, width: '100%' }}>
+                                               <ResponsiveContainer>
+                                                   <AreaChart data={vols} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                                       <defs>
+                                                           <linearGradient id="colorVolGrad" x1="0" y1="0" x2="0" y2="1">
+                                                               <stop offset="5%" stopColor="var(--primary-color)" stopOpacity={0.4}/>
+                                                               <stop offset="95%" stopColor="var(--primary-color)" stopOpacity={0}/>
+                                                           </linearGradient>
+                                                       </defs>
+                                                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                                                       <XAxis dataKey="month" stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                       <YAxis stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                       <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                       <Area type="monotone" dataKey={isYaqProject ? "total_yaqs" : "total_bugs"} stroke="var(--primary-color)" strokeWidth={3} fillOpacity={1} fill="url(#colorVolGrad)" name={isYaqProject ? "Total YAQs" : "Total Bugs"} />
+                                                   </AreaChart>
+                                               </ResponsiveContainer>
+                                           </div>
+                                       </div>
+
+                                       {/* Chart 2: Handling Split Stacked Bar Chart */}
+                                       <div className="glass-panel" style={{ height: '380px', display: 'flex', flexDirection: 'column' }}>
+                                           <h3>Task Resolution Split</h3>
+                                           <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>PC Answered vs Dev Resolved volumes monthly.</p>
+                                           <div style={{ flex: 1, width: '100%' }}>
+                                               <ResponsiveContainer>
+                                                   <BarChart data={vols} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                                                       <XAxis dataKey="month" stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                       <YAxis stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                       <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                       <Legend verticalAlign="bottom" height={36} />
+                                                       <Bar dataKey="pc_handled" stackId="a" fill="var(--success-color)" name="PC Team Handled" radius={[0, 0, 0, 0]} />
+                                                       <Bar dataKey="dev_handled" stackId="a" fill="var(--primary-color)" name="Dev Team Handled" radius={[4, 4, 0, 0]} />
+                                                       {vols.some((r: any) => r.community_answered > 0) && (
+                                                           <Bar dataKey="community_answered" stackId="a" fill="#60a5fa" name="Community Answered" radius={[4, 4, 0, 0]} />
+                                                       )}
+                                                   </BarChart>
+                                               </ResponsiveContainer>
+                                           </div>
+                                       </div>
+                                   </div>
+
+                                   <div className="grid-2">
+                                       {/* Chart 3: PC Efficiency Rates (Line Chart) */}
+                                       <div className="glass-panel" style={{ height: '380px', display: 'flex', flexDirection: 'column' }}>
+                                           <h3>Efficiency & Escalation Index</h3>
+                                           <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>PC handled rate compared directly to Escalation rate.</p>
+                                           <div style={{ flex: 1, width: '100%' }}>
+                                               <ResponsiveContainer>
+                                                   <LineChart data={vols} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                                                       <XAxis dataKey="month" stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                       <YAxis stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} unit="%" />
+                                                       <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                       <Legend verticalAlign="bottom" height={36} />
+                                                       <Line type="monotone" dataKey={(r: any) => Number(((r.pc_handled_pct || (r.pc_handled / (r.total_bugs || r.total_yaqs || 1))) * 100).toFixed(1))} stroke="var(--success-color)" name="PC Handled %" strokeWidth={3} activeDot={{ r: 8 }} />
+                                                       <Line type="monotone" dataKey={(r: any) => Number(((r.dev_routed_pct || (r.escalated / (r.total_bugs || r.total_yaqs || 1))) * 100).toFixed(1))} stroke="var(--danger-color)" name="Escalation Rate %" strokeWidth={3} />
+                                                   </LineChart>
+                                               </ResponsiveContainer>
+                                           </div>
+                                       </div>
+
+                                       {/* Chart 4: CSAT vs DSAT (YAQ Project Only) or Comparative Bar Chart (Bugs) */}
+                                       {isYaqProject ? (
+                                           <div className="glass-panel" style={{ height: '380px', display: 'flex', flexDirection: 'column' }}>
+                                               <h3>Customer Satisfaction Profile</h3>
+                                               <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>Monthly satisfaction ratings: positive feedback (CSAT) vs negative feedback (DSAT).</p>
+                                               <div style={{ flex: 1, width: '100%' }}>
+                                                   <ResponsiveContainer>
+                                                       <BarChart data={vols} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                                           <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                                                           <XAxis dataKey="month" stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                           <YAxis stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                           <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                           <Legend verticalAlign="bottom" height={36} />
+                                                           <Bar dataKey="csat" fill="#10b981" name="CSAT Feedbacks" radius={[4, 4, 0, 0]} />
+                                                           <Bar dataKey="dsat" fill="#f43f5e" name="DSAT Feedbacks" radius={[4, 4, 0, 0]} />
+                                                       </BarChart>
+                                                   </ResponsiveContainer>
+                                               </div>
+                                           </div>
+                                       ) : (
+                                           <div className="glass-panel" style={{ height: '380px', display: 'flex', flexDirection: 'column' }}>
+                                               <h3>Monthly Defect Resolution</h3>
+                                               <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>Total bugs logged compared against total resolutions authored.</p>
+                                               <div style={{ flex: 1, width: '100%' }}>
+                                                   <ResponsiveContainer>
+                                                       <BarChart data={vols} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                                           <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                                                           <XAxis dataKey="month" stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                           <YAxis stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                           <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                           <Legend verticalAlign="bottom" height={36} />
+                                                           <Bar dataKey="total_bugs" fill="var(--primary-color)" name="Total Bugs Logged" radius={[4, 4, 0, 0]} />
+                                                           <Bar dataKey={(r: any) => (r.pc_handled || 0) + (r.dev_handled || 0)} fill="var(--success-color)" name="Total Resolved" radius={[4, 4, 0, 0]} />
+                                                       </BarChart>
+                                                   </ResponsiveContainer>
+                                               </div>
+                                           </div>
+                                       )}
+                                   </div>
+
+                                   {/* Project Specific Data Table */}
+                                   <div className="glass-panel" style={{ overflowX: 'auto' }}>
+                                       <h3>Project Month-on-Month Data Table</h3>
+                                       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '1.5rem', textAlign: 'left' }}>
+                                           <thead>
+                                               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8, fontSize: '0.9rem' }}>
+                                                   <th style={{ padding: '1rem' }}>Month</th>
+                                                   <th style={{ padding: '1rem' }}>Total Volume</th>
+                                                   <th style={{ padding: '1rem' }}>PC Handled</th>
+                                                   <th style={{ padding: '1rem' }}>Dev Handled</th>
+                                                   <th style={{ padding: '1rem' }}>Escalated</th>
+                                                   <th style={{ padding: '1rem' }}>PC Handled %</th>
+                                                   <th style={{ padding: '1rem' }}>Escalation %</th>
+                                                   {isYaqProject && <th style={{ padding: '1rem' }}>CSAT Rate</th>}
+                                               </tr>
+                                           </thead>
+                                           <tbody>
+                                               {vols.map((row: any, idx: number) => {
+                                                   const monthVol = row.total_bugs || row.total_yaqs || 0;
+                                                   const effRate = monthVol > 0 ? ((row.pc_handled || 0) / monthVol * 100).toFixed(1) + '%' : '0.0%';
+                                                   const escRate = monthVol > 0 ? ((row.escalated || 0) / monthVol * 100).toFixed(1) + '%' : '0.0%';
+                                                   const csatRate = row.csat !== undefined && (row.csat + row.dsat) > 0 ? ((row.csat / (row.csat + row.dsat)) * 100).toFixed(0) + '%' : (row.csat_pct ? (row.csat_pct * 100).toFixed(0) + '%' : 'N/A');
+
+                                                   return (
+                                                       <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: '0.95rem' }}>
+                                                           <td style={{ padding: '1rem', fontWeight: 'bold' }}>{row.month || 'All'}</td>
+                                                           <td style={{ padding: '1rem' }}>{monthVol}</td>
+                                                           <td style={{ padding: '1rem' }}>{row.pc_handled || 0}</td>
+                                                           <td style={{ padding: '1rem' }}>{row.dev_handled || 0}</td>
+                                                           <td style={{ padding: '1rem' }}>{row.escalated || 0}</td>
+                                                           <td style={{ padding: '1rem', color: 'var(--success-color)' }}>{row.pc_handled_pct ? (row.pc_handled_pct * 100).toFixed(1) + '%' : effRate}</td>
+                                                           <td style={{ padding: '1rem', color: 'var(--danger-color)' }}>{row.dev_routed_pct ? (row.dev_routed_pct * 100).toFixed(1) + '%' : escRate}</td>
+                                                           {isYaqProject && <td style={{ padding: '1rem', color: '#60a5fa' }}>{csatRate}</td>}
+                                                       </tr>
+                                                   );
+                                               })}
+                                           </tbody>
+                                       </table>
+                                   </div>
+                               </div>
+                           );
+                       })()
+                    )}
+                 </>
+             )}
+          </div>
+       )}
 
       {/* TAB 2: V2 PROJECT & TEAM BOARD */}
       {activeTab === 'projects' && (
@@ -967,153 +1474,10 @@ export default function ManagerDashboard() {
                     type="file" 
                     accept=".xlsx, .xls"
                     className="glass-input" 
-                    onChange={async (e) => {
-                       if (!e.target.files || e.target.files.length === 0) return;
-                       setInsightsUploading(true); setInsightsUploadResults(null);
-                       const file = e.target.files[0];
-                       const reader = new FileReader();
-
-                       reader.onload = async (evt) => {
-                           try {
-                               const bstr = evt.target?.result;
-                               const wb = xlsx.read(bstr, { type: 'binary' });
-                               
-                               let totalInsertedCount = 0;
-                               
-                               // Loop over all sheets universally mapping to UI
-                               for (const sheetName of wb.SheetNames) {
-                                   const ws = wb.Sheets[sheetName];
-                                   const rawRows: any[] = xlsx.utils.sheet_to_json(ws, { header: 1 }) || [];
-                                   
-                                   // Attempt heuristics to find the 3 core logical blocks
-                                   let total_volume: any[] = [];
-                                   let taxonomy: any[] = [];
-                                   let defects: any[] = [];
-                                   
-                                   // Very robust heuristic block loop custom-trained for specific Table headers
-                                   for (let r=0; r<rawRows.length; r++) {
-                                       const rowArr = rawRows[r];
-                                       if (!rowArr || rowArr.length === 0) continue;
-                                       
-                                       const rowStr = rowArr.join(' ').toLowerCase();
-                                       
-                                       // 1. Total Volume Heuristic (Table 1)
-                                       if (rowStr.includes('total no bugs') || rowStr.includes('routed to dev') || rowStr.includes('handled by pc')) {
-                                           let checkRow = r+1;
-                                           let monthIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('month') || String(c).toLowerCase().includes('date') || String(c).toLowerCase().includes('week'));
-                                           if (monthIdx === -1) monthIdx = 0; // Default first col
-                                           
-                                           while (checkRow < rawRows.length && rawRows[checkRow]) {
-                                               const statsRow = rawRows[checkRow];
-                                               const monthName = String(statsRow[monthIdx] || '');
-                                               if (!monthName || monthName.toLowerCase().includes('grand total') || String(statsRow[monthIdx + 1] || '').toLowerCase().includes('category')) break;
-                                               
-                                               let statsObj: any = {};
-                                               rowArr.forEach((colStr: any, cIdx: number) => {
-                                                  const cName = String(colStr || '').trim();
-                                                  if (cName && cName.toLowerCase() !== 'month' && cName.toLowerCase() !== 'date') {
-                                                      const val = statsRow[cIdx];
-                                                      statsObj[cName] = typeof val === 'number' ? val : (parseInt(val) || 0);
-                                                  }
-                                               });
-                                               
-                                               total_volume.push({ month: monthName, stats: statsObj });
-                                               checkRow++;
-                                           }
-                                           r = checkRow;
-                                           continue;
-                                       }
-                                       
-                                       // 2. Taxonomy Array Heuristic (Table 2)
-                                       if (rowStr.includes('issue category') || rowStr.includes('taxonomy')) {
-                                           let checkRow = r+1;
-                                           let categoryIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('category') || String(c).toLowerCase().includes('taxonomy'));
-                                           let countIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('counta') || String(c).toLowerCase().includes('bugid'));
-                                           let monthIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('month') || String(c).toLowerCase().includes('date'));
-                                           
-                                           if (categoryIdx === -1) categoryIdx = 0;
-                                           if (countIdx === -1) countIdx = 1;
-                                       
-                                           while (checkRow < rawRows.length && rawRows[checkRow]) {
-                                               const name = String(rawRows[checkRow][categoryIdx] || '');
-                                               if (!name || name.toLowerCase().includes('grand total') || name.toLowerCase().includes('count of bug')) break;
-                                               
-                                               const value = parseInt(rawRows[checkRow][countIdx]) || parseInt(rawRows[checkRow][categoryIdx + 1]) || 0;
-                                               const monthString = monthIdx !== -1 ? String(rawRows[checkRow][monthIdx] || '') : 'All';
-                                               
-                                               if (value > 0) taxonomy.push({ name, value, month: monthString });
-                                               checkRow++;
-                                           }
-                                           r = checkRow;
-                                           continue;
-                                       }
-                                       
-                                       // 3. Defect/Performance Array Heuristic (Table 3)
-                                       if (rowStr.includes('addressed by') || rowStr.includes('count of bug') || rowStr.includes('date')) {
-                                           let checkRow = r+1;
-                                           
-                                           let dateIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('date'));
-                                           let addressedIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('addressed'));
-                                           let countIdx = rowArr.findIndex((c:any) => String(c).toLowerCase().includes('count'));
-                                           
-                                           if (dateIdx === -1) dateIdx = 0;
-                                           if (addressedIdx === -1) addressedIdx = 1;
-                                           if (countIdx === -1) countIdx = 2;
-                                       
-                                           while (checkRow < rawRows.length && rawRows[checkRow]) {
-                                               let rawDate = rawRows[checkRow][dateIdx];
-                                               let addressedName = String(rawRows[checkRow][addressedIdx] || '');
-                                               
-                                               if (addressedName.toLowerCase().includes('grand total') || String(rawDate).toLowerCase().includes('grand total')) break;
-                                               if (!rawDate && !addressedName) { checkRow++; continue; }
-                                               
-                                               // Excel numeric date normalization!
-                                               let jsDate = null;
-                                               if (typeof rawDate === 'number' && rawDate > 40000) {
-                                                   jsDate = new Date(Math.round((rawDate - 25569) * 86400 * 1000));
-                                               } else if (typeof rawDate === 'string' && !isNaN(Date.parse(rawDate))) {
-                                                   jsDate = new Date(rawDate);
-                                               }
-                                               
-                                               // We normalize custom months for filtering logic natively
-                                               const monthString = jsDate && !isNaN(jsDate.getTime()) ? jsDate.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : 'All';
-                                               const cleanDate = jsDate && !isNaN(jsDate.getTime()) ? jsDate.toLocaleDateString('en-GB') : String(rawDate || '');
-                                               
-                                               const finalName = addressedName ? `${cleanDate ? cleanDate + ' | ' : ''}${addressedName}` : String(cleanDate);
-                                               const bugs = parseInt(rawRows[checkRow][countIdx]) || parseInt(rawRows[checkRow][addressedIdx + 1]) || 0;
-                                               
-                                               if (bugs > 0) {
-                                                  defects.push({ name: finalName, date: cleanDate, bugs: bugs, resolutions: bugs, month: monthString, employee: addressedName });
-                                               }
-                                               checkRow++;
-                                           }
-                                           r = checkRow;
-                                           continue;
-                                       }
-                                   }
-
-                                   // Payload structure targeting `/api/analytics`
-                                   const payload = {
-                                       project_name: sheetName,
-                                       total_volume,
-                                       taxonomy,
-                                       defects
-                                   };
-                                   
-                                   // Post natively to analytics API endpoint to route properly to Postgres JSONB natively
-                                   await fetch('/api/analytics', {
-                                       method: 'POST',
-                                       headers: { 'Content-Type': 'application/json' },
-                                       body: JSON.stringify({ payload })
-                                   });
-                                   totalInsertedCount++;
-                               }
-                               setInsightsUploadResults({ sheetsProcessed: totalInsertedCount });
-                               // Refresh active arrays immediately
-                               fetchData(user.Email);
-                           } catch (err) { alert('Error unmarshaling multi-sheet Analytics XLS logic.'); console.error(err); } finally { setInsightsUploading(false); }
-                       };
-                       reader.readAsBinaryString(file);
+                    onChange={(e) => {
+                       if (e.target.files && e.target.files[0]) {
+                          handleInsightsUpload(e.target.files[0]);
+                       }
                     }}
                   />
                   {insightsUploading && <span style={{ color: '#00C49F', fontWeight: 'bold' }}>Executing Macro Parsing...</span>}

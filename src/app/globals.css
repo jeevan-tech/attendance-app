@@ -176,3 +176,7 @@ p {
   padding: 2rem;
   width: 100%;
 }
+
+.table-row-hover:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
