@@ -28,6 +28,7 @@ export default function ManagerDashboard() {
   // Project Insights State
   const [insights, setInsights] = useState<any[]>([]);
   const [insightProjectFilter, setInsightProjectFilter] = useState('All');
+  const [bugSearchQuery, setBugSearchQuery] = useState('');
   const [insightsUploading, setInsightsUploading] = useState(false);
   const [insightsUploadResults, setInsightsUploadResults] = useState<any>(null);
   
@@ -375,7 +376,6 @@ export default function ManagerDashboard() {
         const wb = xlsx.read(bstr, { type: 'binary' });
         
         let totalInsertedCount = 0;
-        const projectMap: any = {};
 
         const normalizeProjectName = (sheetName: string): string => {
           const name = sheetName.trim().toLowerCase().replace(/[\s\/\-_]/g, '');
@@ -384,7 +384,8 @@ export default function ManagerDashboard() {
           if (name.includes('podspanner')) return 'Podspanner';
           if (name.includes('monarch')) return 'monarch';
           if (name.includes('binfs')) return 'BinFs';
-          if (name.includes('buganizer') || name.includes('taskflow')) return 'Taskflow/Bugnaizer';
+          if (name.includes('buganizer')) return 'Buganizer';
+          if (name.includes('taskflow')) return 'Taskflow';
           if (name.includes('rollouts')) return 'Roll Outs';
           if (name.includes('monitoring') || name.includes('monitioring')) return 'Monitoring';
           if (name.includes('pipercitc')) return 'Piper/Citc';
@@ -439,8 +440,12 @@ export default function ManagerDashboard() {
            return norm;
         };
 
+        const projectMap: { [key: string]: { table1: any[]; table2: any[]; table3: any[] } } = {};
+ 
         for (const sheetName of wb.SheetNames) {
             if (sheetName.toLowerCase().includes('deprecated')) continue;
+            if (sheetName === 'Bugs All') continue; // Skip Bugs All overview
+            
             const ws = wb.Sheets[sheetName];
             const rawRows = (xlsx.utils.sheet_to_json(ws, { header: 1 }) || []) as any[][];
             if (rawRows.length === 0) continue;
@@ -462,40 +467,109 @@ export default function ManagerDashboard() {
             if (headerRowIdx === -1) headerRowIdx = 0;
             const headers = (rawRows[headerRowIdx] as any[]).map((h: any) => String(h || '').trim());
             
-            const parsedRows: any[] = [];
+            const table1Rows: any[] = [];
+            const table2Rows: any[] = [];
+            const table3Rows: any[] = [];
+            
+            let currentTable = 1;
+            let table2Headers: any[] = [];
+            let table3Headers: any[] = [];
+            
             for (let r = headerRowIdx + 1; r < rawRows.length; r++) {
                 const row = rawRows[r] as any[];
                 if (!row || row.length === 0) continue;
+                
                 const firstCell = String(row[0] || '').trim();
-                if (!firstCell) continue;
-                if (firstCell.toLowerCase().includes('total') || firstCell.toLowerCase().includes('grand')) break;
+                const firstCellLower = firstCell.toLowerCase();
                 
-                const rowObj: any = {};
-                headers.forEach((h: any, idx: number) => {
-                    if (h) rowObj[h] = row[idx];
-                });
-                
-                const norm = normalizeRow(rowObj);
-                if (norm.month || norm.product) {
-                    parsedRows.push(norm);
+                if (currentTable === 1) {
+                    if (firstCellLower.includes('total') || firstCellLower.includes('grand')) {
+                        currentTable = 2;
+                        continue;
+                    }
+                    const rowObj: any = {};
+                    headers.forEach((h: any, idx: number) => {
+                        if (h) rowObj[h] = row[idx];
+                    });
+                    const norm = normalizeRow(rowObj);
+                    if (norm.month || norm.product) {
+                        table1Rows.push(norm);
+                    }
+                } 
+                else if (currentTable === 2) {
+                    if (firstCellLower === 'year & month') {
+                        table2Headers = row.map((h: any) => String(h || '').trim());
+                        continue;
+                    }
+                    
+                    if (table2Headers.length > 0) {
+                        if (firstCellLower.includes('total') || firstCellLower.includes('grand')) {
+                            currentTable = 3;
+                            continue;
+                        }
+                        
+                        const rowObj: any = {};
+                        table2Headers.forEach((h: any, idx: number) => {
+                            if (h) rowObj[h] = row[idx];
+                        });
+                        
+                        const normObj = {
+                            month: String(rowObj['Year & Month'] || rowObj['Month'] || '').trim(),
+                            alerts: Number(rowObj['Alerts'] || 0),
+                            srcfs_mac: Number(rowObj['SrcFS for Mac'] || 0),
+                            piper_quota: Number(rowObj['Piper/CitC Quota'] || 0),
+                            throttling: Number(rowObj['Throttling Issues'] || 0),
+                            complex_bugs: Number(rowObj['Complex Bugs'] || 0),
+                            total_escalated: Number(rowObj['Total Escalated Bugs'] || 0)
+                        };
+                        if (normObj.month) {
+                            table2Rows.push(normObj);
+                        }
+                    }
+                }
+                else if (currentTable === 3) {
+                    if (firstCellLower === 'bug id') {
+                        table3Headers = row.map((h: any) => String(h || '').trim());
+                        continue;
+                    }
+                    
+                    if (table3Headers.length > 0) {
+                        const rowObj: any = {};
+                        table3Headers.forEach((h: any, idx: number) => {
+                            if (h) rowObj[h] = row[idx];
+                        });
+                        
+                        const normObj = {
+                            bug_id: String(rowObj['Bug ID'] || '').trim(),
+                            bug_type: String(rowObj['Bug Types'] || '').trim(),
+                            doc_link: String(rowObj['Document Link Access'] || '').trim(),
+                            reason: String(rowObj['Reason for Escalation'] || '').trim(),
+                            training: String(rowObj['Training Required'] || '').trim()
+                        };
+                        if (normObj.bug_id && normObj.bug_id !== 'undefined') {
+                            table3Rows.push(normObj);
+                        }
+                    }
                 }
             }
             
-            if (parsedRows.length > 0) {
-                if (!projectMap[pName]) projectMap[pName] = [];
-                projectMap[pName] = projectMap[pName].concat(parsedRows);
+            if (table1Rows.length > 0) {
+                if (!projectMap[pName]) projectMap[pName] = { table1: [], table2: [], table3: [] };
+                projectMap[pName].table1 = projectMap[pName].table1.concat(table1Rows);
+                projectMap[pName].table2 = projectMap[pName].table2.concat(table2Rows);
+                projectMap[pName].table3 = projectMap[pName].table3.concat(table3Rows);
             }
         }
 
         for (const pName of Object.keys(projectMap)) {
-            const parsedRows = projectMap[pName];
-            const total_volume = parsedRows;
+            const data = projectMap[pName];
+            const total_volume = data.table1;
             
             let totalPc = 0;
             let totalDev = 0;
             let totalComm = 0;
             
-            parsedRows.forEach((row: any) => {
+            total_volume.forEach((row: any) => {
                 totalPc += (row.pc_handled || 0);
                 totalDev += (row.dev_handled || 0);
                 totalComm += (row.community_answered || 0);
@@ -508,7 +582,7 @@ export default function ManagerDashboard() {
             if (totalComm > 0) taxonomy.push({ name: 'Community', value: totalComm });
             
             const monthlyAgg: any = {};
-            parsedRows.forEach((row: any) => {
+            total_volume.forEach((row: any) => {
                 const key = row.month || row.product || 'Unknown';
                 if (!monthlyAgg[key]) {
                     monthlyAgg[key] = {
@@ -535,7 +609,9 @@ export default function ManagerDashboard() {
                 project_name: pName,
                 total_volume,
                 taxonomy,
-                defects
+                defects,
+                escalation_categories: data.table2 || [],
+                escalated_bugs_list: data.table3 || []
             };
             
             await fetch('/api/analytics', {
@@ -1200,34 +1276,134 @@ export default function ManagerDashboard() {
                                        )}
                                    </div>
 
-                                   {activeInsight.project_name === 'Piper/Citc' && (
-                                       <div className="glass-panel" style={{ height: '400px', display: 'flex', flexDirection: 'column', marginBottom: '2rem' }}>
-                                           <h3>Piper vs CitC Workload Distribution</h3>
-                                           <p style={{ fontSize: '0.85rem', opacity: 0.7, marginBottom: '1.5rem' }}>Comparative bug volume breakdown between the Piper source control system and CitC client workspaces.</p>
-                                           <div style={{ flex: 1, width: '100%' }}>
-                                               {(() => {
-                                                   const piperSum = vols.reduce((acc: number, r: any) => acc + (r.piper_volume || 0), 0);
-                                                   const citcSum = vols.reduce((acc: number, r: any) => acc + (r.citc_volume || 0), 0);
-                                                   const splitData = [
-                                                       { name: 'Piper Bugs', value: piperSum },
-                                                       { name: 'CitC Bugs', value: citcSum }
-                                                   ];
-                                                   return (
-                                                       <ResponsiveContainer>
-                                                           <PieChart>
-                                                               <Pie data={splitData} innerRadius={60} outerRadius={100} paddingAngle={5} dataKey="value">
-                                                                   <Cell fill="var(--primary-color)" />
-                                                                   <Cell fill="#a855f7" />
-                                                               </Pie>
-                                                               <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
-                                                               <Legend verticalAlign="bottom" height={36} />
-                                                           </PieChart>
-                                                       </ResponsiveContainer>
-                                                   );
-                                               })()}
-                                           </div>
-                                       </div>
-                                   )}
+                                    {activeInsight.project_name === 'Piper/Citc' && (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', marginBottom: '2rem' }}>
+                                            <div className="grid-2">
+                                                <div className="glass-panel" style={{ height: '400px', display: 'flex', flexDirection: 'column' }}>
+                                                    <h3>Piper vs CitC Workload Distribution</h3>
+                                                    <p style={{ fontSize: '0.85rem', opacity: 0.7, marginBottom: '1.5rem' }}>Comparative bug volume breakdown between the Piper source control system and CitC client workspaces.</p>
+                                                    <div style={{ flex: 1, width: '100%' }}>
+                                                        {(() => {
+                                                            const piperSum = vols.reduce((acc: number, r: any) => acc + (r.piper_volume || 0), 0);
+                                                            const citcSum = vols.reduce((acc: number, r: any) => acc + (r.citc_volume || 0), 0);
+                                                            const splitData = [
+                                                                { name: 'Piper Bugs', value: piperSum },
+                                                                { name: 'CitC Bugs', value: citcSum }
+                                                            ];
+                                                            return (
+                                                                <ResponsiveContainer>
+                                                                    <PieChart>
+                                                                        <Pie data={splitData} innerRadius={60} outerRadius={100} paddingAngle={5} dataKey="value">
+                                                                            <Cell fill="var(--primary-color)" />
+                                                                            <Cell fill="#a855f7" />
+                                                                        </Pie>
+                                                                        <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                                        <Legend verticalAlign="bottom" height={36} />
+                                                                    </PieChart>
+                                                                </ResponsiveContainer>
+                                                            );
+                                                        })()}
+                                                    </div>
+                                                </div>
+
+                                                {activeInsight.escalation_categories && activeInsight.escalation_categories.length > 0 && (
+                                                    <div className="glass-panel" style={{ height: '400px', display: 'flex', flexDirection: 'column' }}>
+                                                        <h3>Escalated Bug Categorization Trends</h3>
+                                                        <p style={{ fontSize: '0.85rem', opacity: 0.7, marginBottom: '1.5rem' }}>Monthly breakdown of escalated issues by engineering category.</p>
+                                                        <div style={{ flex: 1, width: '100%' }}>
+                                                            <ResponsiveContainer>
+                                                                <BarChart data={activeInsight.escalation_categories} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                                                                    <XAxis dataKey="month" stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                                    <YAxis stroke="rgba(255,255,255,0.6)" axisLine={false} tickLine={false} />
+                                                                    <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                                    <Legend verticalAlign="bottom" height={36} />
+                                                                    <Bar dataKey="alerts" stackId="esc_cat" fill="#f43f5e" name="Alerts" />
+                                                                    <Bar dataKey="srcfs_mac" stackId="esc_cat" fill="#3b82f6" name="SrcFS for Mac" />
+                                                                    <Bar dataKey="piper_quota" stackId="esc_cat" fill="#a855f7" name="Piper/CitC Quota" />
+                                                                    <Bar dataKey="throttling" stackId="esc_cat" fill="#eab308" name="Throttling" />
+                                                                    <Bar dataKey="complex_bugs" stackId="esc_cat" fill="#10b981" name="Complex Bugs" />
+                                                                </BarChart>
+                                                            </ResponsiveContainer>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {activeInsight.escalated_bugs_list && activeInsight.escalated_bugs_list.length > 0 && (
+                                                <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+                                                        <div>
+                                                            <h3 style={{ margin: 0 }}>Detailed Escalation Log ({activeInsight.escalated_bugs_list.length} Bugs)</h3>
+                                                            <p style={{ fontSize: '0.85rem', opacity: 0.7, margin: '0.2rem 0 0 0' }}>Audit list of individual bugs escalated to engineering, including failure reasons and references.</p>
+                                                        </div>
+                                                        <input
+                                                            type="text"
+                                                            className="glass-input"
+                                                            style={{ width: '250px', padding: '0.6rem 1rem', fontSize: '0.9rem' }}
+                                                            placeholder="Search bug ID or reason..."
+                                                            value={bugSearchQuery}
+                                                            onChange={e => setBugSearchQuery(e.target.value)}
+                                                        />
+                                                    </div>
+                                                    <div style={{ overflowX: 'auto', maxHeight: '400px' }}>
+                                                        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                                                            <thead>
+                                                                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8 }}>
+                                                                    <th style={{ padding: '0.8rem 1rem' }}>Bug ID</th>
+                                                                    <th style={{ padding: '0.8rem 1rem' }}>Bug Type</th>
+                                                                    <th style={{ padding: '0.8rem 1rem' }}>Reason for Escalation</th>
+                                                                    <th style={{ padding: '0.8rem 1rem' }}>Training Required</th>
+                                                                    <th style={{ padding: '0.8rem 1rem' }}>Reference Link</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                {activeInsight.escalated_bugs_list
+                                                                    .filter((b: any) => 
+                                                                        (b.bug_id || '').toLowerCase().includes(bugSearchQuery.toLowerCase()) ||
+                                                                        (b.bug_type || '').toLowerCase().includes(bugSearchQuery.toLowerCase()) ||
+                                                                        (b.reason || '').toLowerCase().includes(bugSearchQuery.toLowerCase())
+                                                                    )
+                                                                    .map((b: any, idx: number) => {
+                                                                        const numericId = (b.bug_id || '').replace('b/', '').trim();
+                                                                        const bugUrl = numericId ? `https://issuetracker.google.com/issues/${numericId}` : '#';
+                                                                        const isDocLink = (b.doc_link || '').startsWith('http');
+                                                                        
+                                                                        return (
+                                                                            <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                                                                                <td style={{ padding: '0.8rem 1rem', fontWeight: 'bold' }}>
+                                                                                    {numericId ? (
+                                                                                        <a href={bugUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-hover)', textDecoration: 'underline' }}>
+                                                                                            {b.bug_id}
+                                                                                        </a>
+                                                                                    ) : b.bug_id}
+                                                                                </td>
+                                                                                <td style={{ padding: '0.8rem 1rem' }}>
+                                                                                    <span style={{ fontSize: '0.8rem', background: 'rgba(255,255,255,0.08)', padding: '0.2rem 0.5rem', borderRadius: '12px' }}>
+                                                                                        {b.bug_type}
+                                                                                    </span>
+                                                                                </td>
+                                                                                <td style={{ padding: '0.8rem 1rem', opacity: 0.9 }}>{b.reason}</td>
+                                                                                <td style={{ padding: '0.8rem 1rem', color: b.training?.toLowerCase().includes('yes') ? '#f97316' : '#10b981', fontWeight: 'bold' }}>
+                                                                                    {b.training || 'No'}
+                                                                                </td>
+                                                                                <td style={{ padding: '0.8rem 1rem' }}>
+                                                                                    {isDocLink ? (
+                                                                                        <a href={b.doc_link} target="_blank" rel="noopener noreferrer" style={{ color: '#60a5fa', textDecoration: 'underline', wordBreak: 'break-all', display: 'inline-block', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                                            {b.doc_link}
+                                                                                        </a>
+                                                                                    ) : <span style={{ opacity: 0.5 }}>{b.doc_link || 'N/A'}</span>}
+                                                                                </td>
+                                                                            </tr>
+                                                                        );
+                                                                    })}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
 
                                    {/* Project Specific Data Table */}
                                    <div className="glass-panel" style={{ overflowX: 'auto' }}>
