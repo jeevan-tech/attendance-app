@@ -393,46 +393,50 @@ export default function ManagerDashboard() {
         };
 
         const normalizeRow = (row: any) => {
-          const norm: any = {};
-          for (const key of Object.keys(row)) {
-            const cleanKey = key.toLowerCase().trim().replace(/[\s\._\-]/g, '');
-            const val = row[key];
-            
-            if (cleanKey === 'month') {
-              norm.month = String(val).trim();
-            } else if (cleanKey === 'product') {
-              norm.product = String(val).trim();
-            } else if (['totalbugs', 'totalnobugs', 'totalbugs/yaqs'].includes(cleanKey)) {
-              norm.total_bugs = Number(val) || 0;
-            } else if (['totalyaqs', 'totalyaqstriaged'].includes(cleanKey)) {
-              norm.total_yaqs = Number(val) || 0;
-            } else if (['escalated', 'escalatedtodev', 'escalatedtodevteam', 'escalatedto'].includes(cleanKey)) {
-              norm.escalated = Number(val) || 0;
-            } else if (['routed', 'routedtodev', 'routedtodevteam'].includes(cleanKey)) {
-              norm.routed = Number(val) || 0;
-            } else if (['resolvedbypc', 'handledbypc', 'resolvedbypcteam', 'handledbypcteam', 'pcanswered', 'resolvedbypc_team', 'handledbypc_team'].includes(cleanKey)) {
-              norm.pc_handled = Number(val) || 0;
-            } else if (['handledbydevteam', 'handledbydev', 'enganswered', 'engganswered', 'engganswered%'].includes(cleanKey)) {
-              norm.dev_handled = Number(val) || 0;
-            } else if (cleanKey === 'communityanswered') {
-              norm.community_answered = Number(val) || 0;
-            } else if (cleanKey === 'csat') {
-              norm.csat = Number(val) || 0;
-            } else if (cleanKey === 'dsat') {
-              norm.dsat = Number(val) || 0;
-            } else if (cleanKey === 'csat%') {
-              norm.csat_pct = Number(val) || 0;
-            } else if (cleanKey === 'pchandled%' || cleanKey === 'pcanswered%') {
-              norm.pc_handled_pct = Number(val) || 0;
-            } else if (cleanKey === 'devrouted%') {
-              norm.dev_routed_pct = Number(val) || 0;
-            } else if (cleanKey === 'devhandled%') {
-              norm.dev_handled_pct = Number(val) || 0;
-            }
-          }
-          if (norm.total_bugs === undefined && norm.total_yaqs !== undefined) norm.total_bugs = norm.total_yaqs;
-          if (norm.total_yaqs === undefined && norm.total_bugs !== undefined) norm.total_yaqs = norm.total_bugs;
-          return norm;
+           const norm: any = {};
+           for (const key of Object.keys(row)) {
+             const cleanKey = key.toLowerCase().trim().replace(/[\s\._\-]/g, '');
+             const val = row[key];
+             
+             if (cleanKey === 'month') {
+               norm.month = String(val).trim();
+             } else if (cleanKey === 'product') {
+               norm.product = String(val).trim();
+             } else if (['totalbugs', 'totalnobugs', 'totalbugs/yaqs'].includes(cleanKey)) {
+               norm.total_bugs = Number(val) || 0;
+             } else if (['totalyaqs', 'totalyaqstriaged'].includes(cleanKey)) {
+               norm.total_yaqs = Number(val) || 0;
+             } else if (['escalated', 'escalatedtodev', 'escalatedtodevteam', 'escalatedto'].includes(cleanKey)) {
+               norm.escalated = Number(val) || 0;
+             } else if (['routed', 'routedtodev', 'routedtodevteam'].includes(cleanKey)) {
+               norm.routed = Number(val) || 0;
+             } else if (['resolvedbypc', 'handledbypc', 'resolvedbypcteam', 'handledbypcteam', 'pcanswered', 'resolvedbypc_team', 'handledbypc_team', 'resovledbypcteam'].includes(cleanKey)) {
+               norm.pc_handled = Number(val) || 0;
+             } else if (['handledbydevteam', 'handledbydev', 'enganswered', 'engganswered', 'engganswered%'].includes(cleanKey)) {
+               norm.dev_handled = Number(val) || 0;
+             } else if (cleanKey === 'communityanswered') {
+               norm.community_answered = Number(val) || 0;
+             } else if (cleanKey === 'csat') {
+               norm.csat = Number(val) || 0;
+             } else if (cleanKey === 'dsat') {
+               norm.dsat = Number(val) || 0;
+             } else if (cleanKey === 'csat%') {
+               norm.csat_pct = Number(val) || 0;
+             } else if (cleanKey === 'pchandled%' || cleanKey === 'pcanswered%') {
+               norm.pc_handled_pct = Number(val) || 0;
+             } else if (cleanKey === 'devrouted%') {
+               norm.dev_routed_pct = Number(val) || 0;
+             } else if (cleanKey === 'devhandled%' || cleanKey === 'handledbydevteam%' || cleanKey === 'handledbydev%') {
+               norm.dev_handled_pct = Number(val) || 0;
+             } else if (cleanKey === 'piper') {
+               norm.piper_volume = Number(val) || 0;
+             } else if (cleanKey === 'citc') {
+               norm.citc_volume = Number(val) || 0;
+             }
+           }
+           if (norm.total_bugs === undefined && norm.total_yaqs !== undefined) norm.total_bugs = norm.total_yaqs;
+           if (norm.total_yaqs === undefined && norm.total_bugs !== undefined) norm.total_yaqs = norm.total_bugs;
+           return norm;
         };
 
         for (const sheetName of wb.SheetNames) {
@@ -463,7 +467,8 @@ export default function ManagerDashboard() {
                 const row = rawRows[r] as any[];
                 if (!row || row.length === 0) continue;
                 const firstCell = String(row[0] || '').trim();
-                if (!firstCell || firstCell.toLowerCase().includes('total') || firstCell.toLowerCase().includes('grand')) continue;
+                if (!firstCell) continue;
+                if (firstCell.toLowerCase().includes('total') || firstCell.toLowerCase().includes('grand')) break;
                 
                 const rowObj: any = {};
                 headers.forEach((h: any, idx: number) => {
@@ -1194,6 +1199,35 @@ export default function ManagerDashboard() {
                                            </div>
                                        )}
                                    </div>
+
+                                   {activeInsight.project_name === 'Piper/Citc' && (
+                                       <div className="glass-panel" style={{ height: '400px', display: 'flex', flexDirection: 'column', marginBottom: '2rem' }}>
+                                           <h3>Piper vs CitC Workload Distribution</h3>
+                                           <p style={{ fontSize: '0.85rem', opacity: 0.7, marginBottom: '1.5rem' }}>Comparative bug volume breakdown between the Piper source control system and CitC client workspaces.</p>
+                                           <div style={{ flex: 1, width: '100%' }}>
+                                               {(() => {
+                                                   const piperSum = vols.reduce((acc: number, r: any) => acc + (r.piper_volume || 0), 0);
+                                                   const citcSum = vols.reduce((acc: number, r: any) => acc + (r.citc_volume || 0), 0);
+                                                   const splitData = [
+                                                       { name: 'Piper Bugs', value: piperSum },
+                                                       { name: 'CitC Bugs', value: citcSum }
+                                                   ];
+                                                   return (
+                                                       <ResponsiveContainer>
+                                                           <PieChart>
+                                                               <Pie data={splitData} innerRadius={60} outerRadius={100} paddingAngle={5} dataKey="value">
+                                                                   <Cell fill="var(--primary-color)" />
+                                                                   <Cell fill="#a855f7" />
+                                                               </Pie>
+                                                               <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', color: 'white' }} />
+                                                               <Legend verticalAlign="bottom" height={36} />
+                                                           </PieChart>
+                                                       </ResponsiveContainer>
+                                                   );
+                                               })()}
+                                           </div>
+                                       </div>
+                                   )}
 
                                    {/* Project Specific Data Table */}
                                    <div className="glass-panel" style={{ overflowX: 'auto' }}>
