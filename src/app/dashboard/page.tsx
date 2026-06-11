@@ -1,12 +1,19 @@
 "use client";
 import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import AutonomyCore3D from '@/components/AutonomyCore3D';
 
 export default function Dashboard() {
   const [user, setUser] = useState<any>(null);
   const [ipInfo, setIpInfo] = useState<{ip: string, isOffice: boolean} | null>(null);
   const [activeLog, setActiveLog] = useState<any>(null);
   const [completedLog, setCompletedLog] = useState<any>(null);
+  
+  // Autonomy Core & Micro-PTO Economy States
+  const [showTradingFloor, setShowTradingFloor] = useState(false);
+  const [redeemLoading, setRedeemLoading] = useState<string | null>(null);
+  const [redemptionMessage, setRedemptionMessage] = useState('');
+  const [redemptionError, setRedemptionError] = useState('');
   
   // V2 Specific Architectures
   const [tasks, setTasks] = useState<any[]>([]);
@@ -31,9 +38,35 @@ export default function Dashboard() {
       const res = await fetch(`/api/users?email=${encodeURIComponent(email)}`);
       const data = await res.json();
       if (data.success) {
-        setUser((prev: any) => ({ ...prev, Shift: data.user.Shift, ShiftChangeRequest: data.user.ShiftChangeRequest, ProjectName: data.user.ProjectName }));
+        setUser(data.user);
       }
     } catch (e) { console.error(e); }
+  };
+
+  const handleRedeem = async (rewardType: string) => {
+    setRedeemLoading(rewardType);
+    setRedemptionMessage('');
+    setRedemptionError('');
+    try {
+      const res = await fetch('/api/rewards/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ UserEmail: user.Email, rewardType })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setRedemptionMessage(data.message);
+        setUser(data.user);
+        // Refresh notifications
+        fetchV2Data(user.Email);
+      } else {
+        setRedemptionError(data.message || 'Failed to redeem reward.');
+      }
+    } catch (err) {
+      setRedemptionError('Network error while processing redemption.');
+    } finally {
+      setRedeemLoading(null);
+    }
   };
 
   useEffect(() => {
@@ -337,6 +370,8 @@ export default function Dashboard() {
 
   if (loading || !user) return <div className="auth-container">Loading...</div>;
 
+  const isJeevan = user.Email?.toLowerCase().trim() === 'baliji.jeevansaisantosh@movate.com';
+
   return (
     <div className="dashboard-container" style={{ maxWidth: '1200px' }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', position: 'relative' }}>
@@ -381,8 +416,8 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* CORE IDENTITY AND CHECK-IN MODULES */}
-      <div className="grid-2">
+      {/* CORE IDENTITY, AUTONOMY CORE AND CHECK-IN MODULES */}
+      <div className={isJeevan ? "" : "grid-2"} style={isJeevan ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '2rem' } : undefined}>
         <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <h3>Identity Verification</h3>
           <div className="camera-container"><video ref={videoRef} autoPlay playsInline muted /></div>
@@ -431,6 +466,62 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {/* COLUMN 2: THE AUTONOMY CORE CARD (ONLY VISIBLE FOR JEEVAN) */}
+        {isJeevan && (
+          <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', position: 'relative', overflow: 'hidden' }}>
+            <h3 style={{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Autonomy Core</span>
+              <span style={{ fontSize: '0.8rem', background: 'rgba(255,255,255,0.08)', padding: '0.2rem 0.6rem', borderRadius: '12px', color: 'var(--primary-hover)', fontWeight: 'bold' }}>
+                STAGE {user.core_evolution_stage || 1}
+              </span>
+            </h3>
+            
+            <AutonomyCore3D 
+              evolutionStage={user.core_evolution_stage || 1}
+              currentStreak={user.current_streak_days || 0}
+              flowPoints={user.flow_points_balance || 0}
+            />
+            
+            <div style={{ background: 'rgba(0, 0, 0, 0.2)', padding: '1.2rem', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.05)', marginTop: 'auto' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.9rem', opacity: 0.8 }}>Current Streak:</span>
+                <strong style={{ color: 'orange', fontSize: '1rem' }}>{user.current_streak_days || 0} Days 🔥</strong>
+              </div>
+              
+              {/* Streak Progress Bar to stage transitions */}
+              <div style={{ width: '100%', height: '8px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px', overflow: 'hidden', marginBottom: '1.2rem' }}>
+                <div style={{ 
+                  width: `${Math.min(((user.current_streak_days || 0) / 30) * 100, 100)}%`, 
+                  height: '100%', 
+                  background: 'linear-gradient(90deg, var(--primary-color) 0%, var(--success-color) 100%)',
+                  borderRadius: '4px',
+                  transition: 'width 0.5s ease'
+                }} />
+              </div>
+              
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.9rem', opacity: 0.8 }}>Flow Energy Balance:</span>
+                <strong style={{ color: 'var(--primary-hover)', fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                  ⚡ {user.flow_points_balance || 0} FP
+                </strong>
+              </div>
+            </div>
+
+            <button 
+              onClick={() => {
+                setRedemptionMessage('');
+                setRedemptionError('');
+                setShowTradingFloor(true);
+              }} 
+              className="glass-btn primary" 
+              style={{ width: '100%', padding: '0.8rem', marginTop: '0.5rem' }}
+            >
+              🛒 Enter Trading Floor
+            </button>
+          </div>
+        )}
+
+        {/* COLUMN 3: SHIFT STATUS ACTIONS */}
         <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '2rem', textAlign: 'center' }}>
           {activeLog ? (
             <>
@@ -536,6 +627,176 @@ export default function Dashboard() {
       </div>
       
       <div style={{ position: 'fixed', top: '10%', left: '-10%', width: '400px', height: '400px', background: 'var(--primary-color)', filter: 'blur(150px)', opacity: 0.15, zIndex: -1, borderRadius: '50%' }}></div>
+      
+      {/* MICRO-PTO TRADING FLOOR OVERLAY */}
+      {showTradingFloor && isJeevan && (
+        <div style={{ 
+          position: 'fixed', 
+          top: 0, 
+          left: 0, 
+          width: '100vw', 
+          height: '100vh', 
+          background: 'rgba(15, 23, 42, 0.75)', 
+          backdropFilter: 'blur(12px)', 
+          WebkitBackdropFilter: 'blur(12px)',
+          zIndex: 1000, 
+          display: 'flex', 
+          alignItems: 'center', 
+          justifyContent: 'center', 
+          padding: '1rem',
+          animation: 'fadeIn 0.3s ease-out'
+        }}>
+          <div className="glass-panel" style={{ 
+            maxWidth: '650px', 
+            width: '100%', 
+            maxHeight: '90vh', 
+            overflowY: 'auto',
+            border: '1px solid rgba(168, 85, 247, 0.3)',
+            boxShadow: '0 20px 50px rgba(168, 85, 247, 0.25)',
+            position: 'relative'
+          }}>
+            <button 
+              onClick={() => setShowTradingFloor(false)} 
+              style={{ 
+                position: 'absolute', 
+                top: '1.5rem', 
+                right: '1.5rem', 
+                background: 'none', 
+                border: 'none', 
+                color: 'white', 
+                fontSize: '1.5rem', 
+                cursor: 'pointer',
+                opacity: 0.7
+              }}
+            >
+              ✕
+            </button>
+            
+            <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
+              <span>🛒 Micro-PTO Trading Floor</span>
+            </h2>
+            <p style={{ opacity: 0.8, marginBottom: '1.5rem' }}>
+              Trade your earned <strong>Flow Energy</strong> for instant, automated benefits bypassing HR approval.
+            </p>
+            
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255, 255, 255, 0.05)', padding: '0.8rem 1.2rem', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.08)', marginBottom: '1.5rem' }}>
+              <span style={{ fontSize: '0.95rem' }}>Your Current Energy:</span>
+              <span style={{ color: 'var(--primary-hover)', fontWeight: 'bold', fontSize: '1.1rem' }}>⚡ {user.flow_points_balance || 0} Flow Points</span>
+            </div>
+
+            {redemptionMessage && (
+              <div style={{ padding: '1rem', background: 'rgba(34, 197, 94, 0.15)', border: '1px solid var(--success-color)', borderRadius: '12px', color: '#86efac', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
+                ✅ {redemptionMessage}
+              </div>
+            )}
+
+            {redemptionError && (
+              <div style={{ padding: '1rem', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid var(--danger-color)', borderRadius: '12px', color: '#fca5a5', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
+                ❌ {redemptionError}
+              </div>
+            )}
+
+            {/* List of rewards */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {/* Card 1: Late Pass */}
+              <div style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center', 
+                background: 'rgba(0,0,0,0.3)', 
+                padding: '1.2rem', 
+                borderRadius: '16px',
+                border: '1px solid rgba(255,255,255,0.05)',
+                gap: '1rem'
+              }}>
+                <div style={{ flex: 1 }}>
+                  <h4 style={{ margin: 0, fontSize: '1.1rem', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    🎟️ Late Pass Waiver
+                  </h4>
+                  <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.85rem', opacity: 0.7 }}>
+                    Nullify a late check-in if you get stuck in heavy Hyderabad traffic. Preserves your attendance streak.
+                  </p>
+                </div>
+                <div style={{ textAlign: 'right', minWidth: '120px' }}>
+                  <div style={{ fontWeight: 'bold', color: 'var(--primary-hover)', marginBottom: '0.5rem' }}>20 FP</div>
+                  <button 
+                    disabled={(user.flow_points_balance || 0) < 20 || redeemLoading === 'late_pass'} 
+                    onClick={() => handleRedeem('late_pass')}
+                    className="glass-btn success"
+                    style={{ padding: '0.5rem 1rem', fontSize: '0.85rem', width: '100%' }}
+                  >
+                    {redeemLoading === 'late_pass' ? 'Processing...' : 'Redeem'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Card 2: 4-Hour Friday */}
+              <div style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center', 
+                background: 'rgba(0,0,0,0.3)', 
+                padding: '1.2rem', 
+                borderRadius: '16px',
+                border: '1px solid rgba(255,255,255,0.05)',
+                gap: '1rem'
+              }}>
+                <div style={{ flex: 1 }}>
+                  <h4 style={{ margin: 0, fontSize: '1.1rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    🕒 The 4-Hour Friday
+                  </h4>
+                  <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.85rem', opacity: 0.7 }}>
+                    Trade points to automatically log off at 1:00 PM on Friday. System bypasses HR to log a compliant shift.
+                  </p>
+                </div>
+                <div style={{ textAlign: 'right', minWidth: '120px' }}>
+                  <div style={{ fontWeight: 'bold', color: 'var(--primary-hover)', marginBottom: '0.5rem' }}>100 FP</div>
+                  <button 
+                    disabled={(user.flow_points_balance || 0) < 100 || redeemLoading === 'friday_pass'} 
+                    onClick={() => handleRedeem('friday_pass')}
+                    className="glass-btn success"
+                    style={{ padding: '0.5rem 1rem', fontSize: '0.85rem', width: '100%' }}
+                  >
+                    {redeemLoading === 'friday_pass' ? 'Processing...' : 'Redeem'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Card 3: Remote Day */}
+              <div style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center', 
+                background: 'rgba(0,0,0,0.3)', 
+                padding: '1.2rem', 
+                borderRadius: '16px',
+                border: '1px solid rgba(255,255,255,0.05)',
+                gap: '1rem'
+              }}>
+                <div style={{ flex: 1 }}>
+                  <h4 style={{ margin: 0, fontSize: '1.1rem', color: '#a78bfa', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    🏠 "No-Questions" Remote Day
+                  </h4>
+                  <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.85rem', opacity: 0.7 }}>
+                    Trade points for an instant "Work From Home" pass for the next business day. Automatic manager Slack notification.
+                  </p>
+                </div>
+                <div style={{ textAlign: 'right', minWidth: '120px' }}>
+                  <div style={{ fontWeight: 'bold', color: 'var(--primary-hover)', marginBottom: '0.5rem' }}>250 FP</div>
+                  <button 
+                    disabled={(user.flow_points_balance || 0) < 250 || redeemLoading === 'remote_day'} 
+                    onClick={() => handleRedeem('remote_day')}
+                    className="glass-btn success"
+                    style={{ padding: '0.5rem 1rem', fontSize: '0.85rem', width: '100%' }}
+                  >
+                    {redeemLoading === 'remote_day' ? 'Processing...' : 'Redeem'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

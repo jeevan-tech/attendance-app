@@ -1480,9 +1480,19 @@ export default function ManagerDashboard() {
                     <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.4rem' }}>{member.Title}</h3>
                     <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.7)', marginBottom: '1rem' }}>{member.UserEmail}</p>
                     
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem' }}>
-                      <span style={{ fontWeight: '500' }}>Assigned Product:</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem', fontSize: '0.9rem' }}>
+                      <span style={{ fontWeight: '500', opacity: 0.8 }}>Assigned Product:</span>
                       <span style={{ color: 'var(--primary-hover)', fontWeight: 'bold' }}>{member.ProjectName}</span>
+                    </div>
+                    
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem', fontSize: '0.9rem' }}>
+                      <span style={{ fontWeight: '500', opacity: 0.8 }}>Current Streak:</span>
+                      <span style={{ color: 'orange', fontWeight: 'bold' }}>{member.current_streak_days || 0} Days 🔥</span>
+                    </div>
+                    
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem', fontSize: '0.9rem' }}>
+                      <span style={{ fontWeight: '500', opacity: 0.8 }}>Flow Balance:</span>
+                      <span style={{ color: 'var(--success-color)', fontWeight: 'bold' }}>⚡ {member.flow_points_balance || 0} FP (Stage {member.core_evolution_stage || 1})</span>
                     </div>
                     
                     {/* MONTHLY SHIFT ALLOCATOR SYSTEM */}
