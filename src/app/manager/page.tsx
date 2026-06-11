@@ -1219,7 +1219,7 @@ export default function ManagerDashboard() {
                                    <div className="grid-2">
                                        {/* Chart 3: PC Efficiency Rates (Line Chart) */}
                                        <div className="glass-panel" style={{ height: '380px', display: 'flex', flexDirection: 'column' }}>
-                                           <h3>Efficiency & Escalation Index</h3>
+                                           <h3>PC handled vs Escalation Index</h3>
                                            <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>PC handled rate compared directly to Escalation rate.</p>
                                            <div style={{ flex: 1, width: '100%' }}>
                                                <ResponsiveContainer>
