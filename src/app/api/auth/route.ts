@@ -47,7 +47,11 @@ export async function POST(request: Request) {
           IsManager: isManager,      
           ProjectName: user.ProjectName,
           Shift: user.Shift,
-          ShiftChangeRequest: user.ShiftChangeRequest
+          ShiftChangeRequest: user.ShiftChangeRequest,
+          current_streak_days: user.current_streak_days || 0,
+          flow_points_balance: user.flow_points_balance || 0,
+          core_evolution_stage: user.core_evolution_stage || 1,
+          last_redemption: user.last_redemption || null
         }
       });
     }
