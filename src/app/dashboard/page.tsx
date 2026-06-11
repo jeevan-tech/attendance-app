@@ -38,7 +38,13 @@ export default function Dashboard() {
       const res = await fetch(`/api/users?email=${encodeURIComponent(email)}`);
       const data = await res.json();
       if (data.success) {
-        setUser(data.user);
+        setUser((prev: any) => ({
+          ...prev,
+          ...data.user,
+          Name: data.user.Title,
+          Email: data.user.UserEmail,
+          IsManager: prev?.IsManager
+        }));
       }
     } catch (e) { console.error(e); }
   };
@@ -56,7 +62,13 @@ export default function Dashboard() {
       const data = await res.json();
       if (data.success) {
         setRedemptionMessage(data.message);
-        setUser(data.user);
+        setUser((prev: any) => ({
+          ...prev,
+          ...data.user,
+          Name: data.user.Title,
+          Email: data.user.UserEmail,
+          IsManager: prev?.IsManager
+        }));
         // Refresh notifications
         fetchV2Data(user.Email);
       } else {
