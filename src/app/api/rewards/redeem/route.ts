@@ -25,46 +25,47 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: 'User profile not found.' }, { status: 404 });
     }
 
-    // 2. Validate costs
-    let cost = 0;
     let rewardName = '';
-    
     if (rewardType === 'late_pass') {
-      cost = 20;
       rewardName = 'Late Check-in Pass';
     } else if (rewardType === 'friday_pass') {
-      cost = 100;
-      rewardName = '4-Hour Friday Pass';
+      rewardName = 'Half-Day Friday Pass';
     } else if (rewardType === 'remote_day') {
-      cost = 250;
       rewardName = 'No-Questions Remote Day Pass';
     } else {
-      return NextResponse.json({ success: false, message: 'Invalid reward type requested.' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Invalid pass type requested.' }, { status: 400 });
     }
 
-    const currentPoints = user.flow_points_balance || 0;
-    if (currentPoints < cost) {
-      return NextResponse.json({ success: false, message: `Insufficient Flow Points balance. Cost: ${cost} FP, Balance: ${currentPoints} FP.` }, { status: 400 });
+    // 2. Verify and consume from inventory
+    const inventory = Array.isArray(user.inventory) ? [...user.inventory] : [];
+    const index = inventory.indexOf(rewardType);
+    
+    if (index === -1) {
+      return NextResponse.json({ 
+        success: false, 
+        message: `You do not have a ${rewardName} available in your inventory wallet.` 
+      }, { status: 400 });
     }
 
-    // 3. Calculate target dates if applicable
+    // Remove exactly one instance of the pass from the inventory
+    inventory.splice(index, 1);
+
+    // 3. Calculate target dates
     const now = new Date();
-    let targetDateStr = now.toISOString().split('T')[0]; // Default to today
+    let targetDateStr = now.toISOString().split('T')[0];
 
     if (rewardType === 'remote_day') {
       // Set to tomorrow (or next business day)
       const tomorrow = new Date(now);
       tomorrow.setDate(now.getDate() + 1);
-      // Skip weekend if tomorrow is Saturday (6) or Sunday (0)
-      if (tomorrow.getDay() === 6) tomorrow.setDate(tomorrow.getDate() + 2); // To Mon
-      else if (tomorrow.getDay() === 0) tomorrow.setDate(tomorrow.getDate() + 1); // To Mon
-      
+      if (tomorrow.getDay() === 6) tomorrow.setDate(tomorrow.getDate() + 2); // Saturday -> Monday
+      else if (tomorrow.getDay() === 0) tomorrow.setDate(tomorrow.getDate() + 1); // Sunday -> Monday
       targetDateStr = tomorrow.toISOString().split('T')[0];
     } else if (rewardType === 'friday_pass') {
       // Find upcoming Friday
       const friday = new Date(now);
       const day = friday.getDay();
-      const diff = (day <= 5) ? (5 - day) : 6; // If Sat/Sun, find next Fri
+      const diff = (day <= 5) ? (5 - day) : 6;
       friday.setDate(now.getDate() + diff);
       targetDateStr = friday.toISOString().split('T')[0];
     }
@@ -73,36 +74,33 @@ export async function POST(request: Request) {
     const newRedemption = {
       UserEmail: user.UserEmail,
       RewardType: rewardType,
-      PointsSpent: cost,
+      PointsSpent: 0, // No points are spent in the inventory economy
       RedeemedAt: now.toISOString(),
       TargetDate: targetDateStr,
-      Status: 'Approved' // HR bypass is automated and instant
+      Status: 'Approved' // HR bypass is automatic
     };
 
-    const { data: insertedRed, error: redError } = await supabase
+    const { error: redError } = await supabase
       .from('redemptions')
-      .insert([newRedemption])
-      .select()
-      .single();
+      .insert([newRedemption]);
 
     if (redError) throw redError;
 
-    // 5. Update user point balance
-    const updatedPoints = currentPoints - cost;
+    // 5. Update user model (inventory array)
     const { error: updateError } = await supabase
       .from('users')
       .update({
-        flow_points_balance: updatedPoints,
+        inventory: inventory,
         last_redemption: now.toISOString()
       })
       .eq('id', user.id);
 
     if (updateError) throw updateError;
 
-    // 6. Handle specific reward backend side-effects
+    // 6. Handle specific pass backend side-effects
     let additionalInfo = '';
     if (rewardType === 'late_pass') {
-      // Find today's log to waive the late mark
+      // Find today's log to waive late mark
       const localTodayStr = now.toLocaleDateString("en-US", { timeZone: "Asia/Kolkata" });
       const localToday = new Date(localTodayStr);
       const todayStart = new Date(localToday.getFullYear(), localToday.getMonth(), localToday.getDate(), 0, 0, 0);
@@ -119,17 +117,17 @@ export async function POST(request: Request) {
 
       if (!logFetchErr && logs && logs.length > 0) {
         const todayLog = logs[0];
-        // Mark the log as a valid shift and waive late mark
+        // Mark log as valid shift and record late waiver
         await supabase
           .from('logs')
           .update({
             ValidShift: true,
-            ManagerComment: `${todayLog.ManagerComment || ''} [Late check-in waived automatically by Late Pass redemption]`.trim()
+            ManagerComment: `${todayLog.ManagerComment || ''} [Late check-in waived automatically by Late Pass activation]`.trim()
           })
           .eq('id', todayLog.id);
         
-        // Restore streak if it was reset to 0 in a previous run
-        if (user.current_streak_days === 0) {
+        // Restore streak if it was reset to 0 in a previous run today
+        if (user.current_streak === 0) {
           // Find yesterday's streak
           const yesterday = new Date(localToday);
           yesterday.setDate(localToday.getDate() - 1);
@@ -145,39 +143,36 @@ export async function POST(request: Request) {
 
           let yesterdayStreak = 0;
           if (pastLogs && pastLogs.length > 0 && pastLogs[0].ValidShift) {
-            // Restore streak to yesterday's streak + 1
-            // For simplicity, let's query the logs or just set user's streak to 1 or pull from database audit
-            // Since we can't easily traverse the full chain, let's set streak to 1 as default recovery or yesterday's streak if available
             yesterdayStreak = 1;
           }
           const restoredStreak = Math.max(1, yesterdayStreak);
           
           await supabase
             .from('users')
-            .update({ current_streak_days: restoredStreak })
+            .update({ current_streak: restoredStreak })
             .eq('id', user.id);
 
-          additionalInfo = ` Today's check-in late mark waived. Attendance streak restored to ${restoredStreak}!`;
+          additionalInfo = ` Today's late check-in has been waived. Momentum streak restored to ${restoredStreak}!`;
         } else {
-          additionalInfo = " Today's check-in late mark waived. Attendance streak preserved!";
+          additionalInfo = " Today's late check-in has been waived. Momentum streak preserved!";
         }
       } else {
-        additionalInfo = " Late pass logged. It will be automatically applied to today's shift log when created.";
+        additionalInfo = " Late pass activated. It will be applied to today's shift log when created.";
       }
     }
 
-    // 7. Inject into Notification list for Employee
+    // 7. Notify employee
     await supabase.from('notifications').insert({
       UserEmail: user.UserEmail,
-      Message: `🎉 Redeemed ${rewardName} for ${cost} FP.${additionalInfo} The AI Agent has bypassed HR and updated the scheduling system.`,
+      Message: `🎉 Activated ${rewardName} for ${targetDateStr}.${additionalInfo} The AI Agent has bypassed HR and updated the scheduling system.`,
       IsRead: false
     });
 
-    // 8. Inject into Notification list for Manager
+    // 8. Notify manager
     if (user.ManagerEmail) {
       await supabase.from('notifications').insert({
         UserEmail: user.ManagerEmail,
-        Message: `📢 System Notice: ${user.Title} (${user.UserEmail}) has redeemed a Micro-PTO pass for: ${rewardName} on ${targetDateStr}. No approval required.`,
+        Message: `📢 System Notice: ${user.Title} (${user.UserEmail}) has activated a Micro-PTO pass: ${rewardName} for ${targetDateStr}. No approval required.`,
         IsRead: false
       });
 
@@ -186,25 +181,23 @@ export async function POST(request: Request) {
       console.log(`🤖 AGENTIC HR BYPASS - OUTGOING WEBHOOK SIMULATION`);
       console.log(`To: Manager (${user.ManagerEmail})`);
       console.log(`Channel: Slack / MS Teams Direct Notification`);
-      console.log(`Message: "System Notice: User ${user.Title} (${user.UserEmail}) has redeemed a Micro-PTO pass for a ${rewardName} scheduled on ${targetDateStr}. This transaction bypassed HR approval natively via the Autonomy Core Ledger."`);
+      console.log(`Message: "System Notice: User ${user.Title} (${user.UserEmail}) has activated a Micro-PTO pass for a ${rewardName} scheduled on ${targetDateStr}. This transaction bypassed HR approval natively."`);
       console.log('--------------------------------------------------');
     }
 
-    // Perform a fresh query to get the updated user profile
+    // Fetch updated profile
     const { data: updatedUsers } = await supabase.from('users').select('*').eq('id', user.id);
     const finalUser = updatedUsers && updatedUsers.length > 0 ? updatedUsers[0] : user;
 
     return NextResponse.json({
       success: true,
-      message: `Successfully redeemed ${rewardName}!`,
-      pointsSpent: cost,
-      remainingPoints: finalUser.flow_points_balance,
+      message: `Successfully activated ${rewardName}!`,
       user: finalUser,
-      redemption: insertedRed
+      redemption: newRedemption
     });
 
   } catch (error: any) {
-    console.error('Redemption Error:', error);
+    console.error('Activation Error:', error);
     return NextResponse.json({ success: false, message: error.message || 'Server Error' }, { status: 500 });
   }
 }

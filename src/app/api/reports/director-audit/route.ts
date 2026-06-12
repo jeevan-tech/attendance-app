@@ -56,7 +56,7 @@ export async function GET(request: Request) {
       logs = logs.filter(log => log.UserEmail && subordinateEmails.includes(log.UserEmail.toLowerCase().trim()));
     }
 
-    // Scan for and auto-resolve any open shifts > 9 hours
+    // Scan for and auto-resolve any open shifts > 11 hours
     const now = new Date();
     const processedLogs = logs ? [...logs] : [];
     
@@ -66,8 +66,8 @@ export async function GET(request: Request) {
         const checkInTime = new Date(log.CheckInTime);
         const diffHours = (now.getTime() - checkInTime.getTime()) / 36e5;
         
-        if (diffHours >= 9) {
-          const autoCheckOutTime = new Date(checkInTime.getTime() + 9 * 36e5).toISOString();
+        if (diffHours >= 11) {
+          const autoCheckOutTime = new Date(checkInTime.getTime() + 11 * 36e5).toISOString();
           
           await supabase
             .from('logs')
@@ -111,7 +111,7 @@ export async function GET(request: Request) {
       }
 
       // Calculate actual time spent
-      let durationStr = 'Unknown (Max 9h)';
+      let durationStr = 'Unknown (Max 11h)';
       
       if (!log.is_auto_checked_out && log.CheckInTime && log.CheckOutTime) {
         const checkIn = new Date(log.CheckInTime).getTime();
