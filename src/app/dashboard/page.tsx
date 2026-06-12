@@ -26,30 +26,92 @@ const passInfoMap: Record<string, { title: string; desc: string; icon: string; t
   }
 };
 
-const getAuroraColors = (streak: number) => {
+function AuroraBackground({ streak }: { streak: number }) {
+  let orb1Color = 'rgba(124, 58, 237, 0.2)'; 
+  let orb2Color = 'rgba(13, 148, 136, 0.15)'; 
+  let orb3Color = 'rgba(59, 130, 246, 0.15)'; 
+  let bgColor = '#0B0F19';
+
   if (streak <= 5) {
-    return {
-      bg: '#030712',
-      blob1: 'radial-gradient(circle, rgba(30,58,138,0.5) 0%, rgba(30,58,138,0) 70%)',
-      blob2: 'radial-gradient(circle, rgba(15,23,42,0.6) 0%, rgba(15,23,42,0) 70%)',
-      blob3: 'radial-gradient(circle, rgba(23,37,84,0.5) 0%, rgba(23,37,84,0) 70%)',
-    };
+    bgColor = '#030712'; 
+    orb1Color = 'rgba(30, 58, 138, 0.25)'; 
+    orb2Color = 'rgba(15, 23, 42, 0.3)'; 
+    orb3Color = 'rgba(23, 37, 84, 0.2)'; 
   } else if (streak <= 15) {
-    return {
-      bg: '#050b14',
-      blob1: 'radial-gradient(circle, rgba(13,148,136,0.5) 0%, rgba(13,148,136,0) 70%)',
-      blob2: 'radial-gradient(circle, rgba(107,33,168,0.5) 0%, rgba(107,33,168,0) 70%)',
-      blob3: 'radial-gradient(circle, rgba(49,46,129,0.5) 0%, rgba(49,46,129,0) 70%)',
-    };
+    bgColor = '#050b14'; 
+    orb1Color = 'rgba(107, 33, 168, 0.25)'; 
+    orb2Color = 'rgba(13, 148, 136, 0.25)'; 
+    orb3Color = 'rgba(49, 46, 129, 0.2)'; 
   } else {
-    return {
-      bg: '#0b0518',
-      blob1: 'radial-gradient(circle, rgba(219,39,119,0.55) 0%, rgba(219,39,119,0) 70%)',
-      blob2: 'radial-gradient(circle, rgba(6,182,212,0.55) 0%, rgba(6,182,212,0) 70%)',
-      blob3: 'radial-gradient(circle, rgba(124,58,237,0.55) 0%, rgba(124,58,237,0) 70%)',
-    };
+    bgColor = '#0b0518'; 
+    orb1Color = 'rgba(219, 39, 119, 0.28)'; 
+    orb2Color = 'rgba(6, 182, 212, 0.2)'; 
+    orb3Color = 'rgba(124, 58, 237, 0.25)'; 
   }
-};
+
+  return (
+    <div className="fixed inset-0 z-[-2] overflow-hidden transition-colors duration-1000" style={{ backgroundColor: bgColor }}>
+      <div 
+        className="aurora-orb animate-aurora-pulse" 
+        style={{ 
+          top: '-10%', 
+          left: '-10%', 
+          width: '50vw', 
+          height: '50vw', 
+          backgroundColor: orb1Color, 
+          animationDuration: '8s' 
+        }} 
+      />
+      <div 
+        className="aurora-orb animate-aurora-pulse" 
+        style={{ 
+          bottom: '-10%', 
+          right: '-10%', 
+          width: '60vw', 
+          height: '60vw', 
+          backgroundColor: orb2Color, 
+          animationDuration: '12s',
+          animationDelay: '-3s'
+        }} 
+      />
+      <div 
+        className="aurora-orb animate-aurora-pulse" 
+        style={{ 
+          top: '20%', 
+          left: '30%', 
+          width: '40vw', 
+          height: '40vw', 
+          backgroundColor: orb3Color, 
+          animationDuration: '10s',
+          animationDelay: '-6s'
+        }} 
+      />
+    </div>
+  );
+}
+
+function GlassCard({ children, title, className = "", style = {} }: { children: React.ReactNode; title?: string; className?: string; style?: React.CSSProperties }) {
+  return (
+    <div className={`glass-card ${className}`} style={style}>
+      <div className="glass-card-highlight" />
+      {title && (
+        <h3 style={{ 
+          fontSize: '0.75rem', 
+          fontWeight: 600, 
+          letterSpacing: '0.1em', 
+          color: '#9ca3af', 
+          textTransform: 'uppercase', 
+          marginBottom: '1rem' 
+        }}>
+          {title}
+        </h3>
+      )}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const [user, setUser] = useState<any>(null);
@@ -427,17 +489,78 @@ export default function Dashboard() {
     router.push('/');
   };
 
-  if (loading || !user) return <div className="auth-container">Loading...</div>;
+  if (loading || !user) {
+    return (
+      <>
+        <AuroraBackground streak={0} />
+        <div className="dashboard-container" style={{ maxWidth: '1200px' }}>
+          <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+            <div>
+              <div className="shimmer-bg shimmer-text" style={{ width: '250px', height: '2.5rem', borderRadius: '8px' }} />
+              <div className="shimmer-bg shimmer-text" style={{ width: '380px', height: '1.2rem', borderRadius: '6px' }} />
+            </div>
+            <div className="shimmer-bg" style={{ width: '120px', height: '2.8rem', borderRadius: '12px' }} />
+          </header>
+
+          <div className="bento-grid">
+            <div className="glass-card bento-col-4" style={{ minHeight: '380px' }}>
+              <div className="glass-card-highlight" />
+              <div className="shimmer-bg shimmer-text" style={{ width: '60%', height: '1.5rem', borderRadius: '6px', marginBottom: '1.5rem' }} />
+              <div className="shimmer-bg" style={{ width: '100%', height: '180px', borderRadius: '16px', marginBottom: '1.5rem' }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                <div className="shimmer-bg shimmer-text" style={{ width: '80%' }} />
+                <div className="shimmer-bg shimmer-text" style={{ width: '95%' }} />
+                <div className="shimmer-bg shimmer-text" style={{ width: '70%' }} />
+              </div>
+            </div>
+
+            <div className="glass-card bento-col-4" style={{ minHeight: '380px' }}>
+              <div className="glass-card-highlight" />
+              <div className="shimmer-bg shimmer-text" style={{ width: '60%', height: '1.5rem', borderRadius: '6px', marginBottom: '1.5rem' }} />
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', marginBottom: '1.5rem' }}>
+                <div className="shimmer-bg" style={{ width: '80px', height: '4.5rem', borderRadius: '12px' }} />
+                <div className="shimmer-bg shimmer-text" style={{ width: '60px' }} />
+              </div>
+              <div className="shimmer-bg shimmer-text" style={{ width: '100%', marginBottom: '1rem' }} />
+              <div className="shimmer-bg" style={{ width: '100%', height: '8px', borderRadius: '4px', marginBottom: '2rem' }} />
+              <div className="shimmer-bg shimmer-text" style={{ width: '40%' }} />
+            </div>
+
+            <div className="glass-card bento-col-4" style={{ minHeight: '380px', justifyContent: 'center', alignItems: 'center' }}>
+              <div className="glass-card-highlight" />
+              <div className="shimmer-bg shimmer-text" style={{ width: '50%', height: '1.5rem', borderRadius: '6px', marginBottom: '1.5rem' }} />
+              <div className="shimmer-bg shimmer-text" style={{ width: '80%', marginBottom: '2.5rem' }} />
+              <div className="shimmer-bg" style={{ width: '100%', height: '4.5rem', borderRadius: '16px' }} />
+            </div>
+
+            <div className="glass-card bento-col-6" style={{ minHeight: '300px' }}>
+              <div className="glass-card-highlight" />
+              <div className="shimmer-bg shimmer-text" style={{ width: '40%', height: '1.5rem', borderRadius: '6px', marginBottom: '1.5rem' }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div className="shimmer-bg" style={{ width: '100%', height: '4.2rem', borderRadius: '12px' }} />
+                <div className="shimmer-bg" style={{ width: '100%', height: '4.2rem', borderRadius: '12px' }} />
+              </div>
+            </div>
+
+            <div className="glass-card bento-col-6" style={{ minHeight: '300px' }}>
+              <div className="glass-card-highlight" />
+              <div className="shimmer-bg shimmer-text" style={{ width: '40%', height: '1.5rem', borderRadius: '6px', marginBottom: '1.5rem' }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div className="shimmer-bg" style={{ width: '100%', height: '5rem', borderRadius: '12px' }} />
+                <div className="shimmer-bg" style={{ width: '100%', height: '3.5rem', borderRadius: '12px' }} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   const isJeevan = user.Email?.toLowerCase().trim() === 'baliji.jeevansaisantosh@movate.com';
-  const colors = getAuroraColors(user.current_streak || 0);
+
   return (
     <>
-      <div className="aurora-bg-container" style={{ backgroundColor: colors.bg }}>
-        <div className="aurora-blob aurora-blob-1" style={{ background: colors.blob1 }} />
-        <div className="aurora-blob aurora-blob-2" style={{ background: colors.blob2 }} />
-        <div className="aurora-blob aurora-blob-3" style={{ background: colors.blob3 }} />
-      </div>
+      <AuroraBackground streak={user.current_streak || 0} />
       <div className="dashboard-container" style={{ maxWidth: '1200px' }}>
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', position: 'relative' }}>
           <div>
@@ -481,304 +604,315 @@ export default function Dashboard() {
           </div>
         </header>
 
-        {/* CORE IDENTITY, MOMENTUM STREAK AND CHECK-IN MODULES */}
-        <div className={isJeevan ? "" : "grid-2"} style={isJeevan ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '2rem' } : undefined}>
-          <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <h3>Identity Verification</h3>
-            <div className="camera-container"><video ref={videoRef} autoPlay playsInline muted /></div>
-            
-            <div style={{ padding: '1rem', background: 'rgba(255,255,255,0.05)', borderRadius: '12px' }}>
-              <p><strong>Detected IP:</strong> {ipInfo?.ip || 'Loading...'}</p>
-              <p><strong>Network Status:</strong> {ipInfo ? (ipInfo.isOffice ? '🏢 Corporate Network' : '🏠 External Network') : '...'}</p>
-              <p style={{ marginTop: '0.5rem' }}><strong>Project:</strong> {user.ProjectName || 'Loading...'}</p>
-              <p><strong>Current Shift:</strong> {user.Shift || 'Loading...'}</p>
-              <p><strong>Direct Manager:</strong> {user.ManagerEmail}</p>
+        {/* BENTO BOX GRID CONTAINER */}
+        <div className="bento-grid">
+          {/* CARD 1: IDENTITY DETAILS */}
+          <GlassCard title="Identity Details" className="bento-col-4">
+            <div style={{ padding: '0.8rem 1rem', background: 'rgba(255,255,255,0.02)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.04)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <p style={{ margin: 0, fontSize: '0.85rem' }}><strong>Detected IP:</strong> <span style={{ fontFamily: 'monospace' }}>{ipInfo?.ip || 'Loading...'}</span></p>
+              <p style={{ margin: 0, fontSize: '0.85rem' }}><strong>Network Status:</strong> {ipInfo ? (ipInfo.isOffice ? '🏢 Corporate Network' : '🏠 External Network') : '...'}</p>
+              <p style={{ margin: 0, fontSize: '0.85rem' }}><strong>Project:</strong> {user.ProjectName || 'Loading...'}</p>
+              <p style={{ margin: 0, fontSize: '0.85rem' }}><strong>Current Shift:</strong> {user.Shift || 'Loading...'}</p>
+              <p style={{ margin: 0, fontSize: '0.85rem' }}><strong>Direct Manager:</strong> <span style={{ opacity: 0.85 }}>{user.ManagerEmail}</span></p>
             </div>
 
-            <div style={{ padding: '1rem', background: 'rgba(255,255,255,0.05)', borderRadius: '12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                 <h4 style={{ margin: 0 }}>Shift Status</h4>
+            <div style={{ marginTop: 'auto', paddingTop: '1rem', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                 <h4 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 600 }}>Shift Allocator</h4>
                  {!user.ShiftChangeRequest && (
-                   <button onClick={() => setShowShiftForm(!showShiftForm)} className="glass-btn" style={{ padding: '0.3rem 0.8rem', fontSize: '0.8rem' }}>Request Change</button>
+                   <button onClick={() => setShowShiftForm(!showShiftForm)} className="glass-btn" style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem', borderRadius: '8px' }}>Request Change</button>
                  )}
               </div>
               
               {user.ShiftChangeRequest && (
-                 <div style={{ marginTop: '1rem', padding: '0.8rem', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
-                    <p style={{ fontSize: '0.9rem', marginBottom: '0.3rem' }}><strong>Requested:</strong> {user.ShiftChangeRequest.RequestedShift}</p>
-                    {user.ShiftChangeRequest.Comments && <p style={{ fontSize: '0.8rem', fontStyle: 'italic', opacity: 0.8 }}>"{user.ShiftChangeRequest.Comments}"</p>}
-                    <p style={{ fontSize: '0.8rem', marginTop: '0.5rem', color: user.ShiftChangeRequest.Status === 'Pending' ? 'orange' : user.ShiftChangeRequest.Status === 'Approved' ? 'var(--success-color)' : 'var(--danger-color)' }}>
+                 <div style={{ padding: '0.8rem', background: 'rgba(0,0,0,0.2)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                    <p style={{ fontSize: '0.8rem', marginBottom: '0.3rem', margin: 0 }}><strong>Requested:</strong> {user.ShiftChangeRequest.RequestedShift}</p>
+                    {user.ShiftChangeRequest.Comments && <p style={{ fontSize: '0.75rem', fontStyle: 'italic', margin: '0.3rem 0 0 0', opacity: 0.8 }}>"{user.ShiftChangeRequest.Comments}"</p>}
+                    <p style={{ fontSize: '0.75rem', margin: '0.4rem 0 0 0', fontWeight: 'bold', color: user.ShiftChangeRequest.Status === 'Pending' ? 'orange' : user.ShiftChangeRequest.Status === 'Approved' ? 'var(--success-color)' : 'var(--danger-color)' }}>
                        Status: {user.ShiftChangeRequest.Status}
                     </p>
                  </div>
               )}
 
               {showShiftForm && !user.ShiftChangeRequest && (
-                 <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    <select className="glass-input" value={requestedShift} onChange={e => setRequestedShift(e.target.value)} style={{ padding: '0.5rem' }}>
+                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
+                    <select className="glass-input" value={requestedShift} onChange={e => setRequestedShift(e.target.value)} style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}>
                        <option value="Morning Shift">Morning Shift (05:30 AM - 01:30 PM)</option>
                        <option value="Afternoon Shift">Afternoon Shift (01:30 PM - 10:30 PM)</option>
                        <option value="Night Shift">Night Shift (09:30 PM - 05:30 AM)</option>
                        <option value="General Shift">General Shift (09:00 AM - 06:00 PM)</option>
                     </select>
-                    <textarea className="glass-input" placeholder="Reason for change..." value={shiftComments} onChange={e => setShiftComments(e.target.value)} style={{ padding: '0.5rem', minHeight: '60px' }} />
+                    <textarea className="glass-input" placeholder="Reason for change..." value={shiftComments} onChange={e => setShiftComments(e.target.value)} style={{ padding: '0.4rem 0.8rem', minHeight: '50px', fontSize: '0.85rem' }} />
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
-                       <button onClick={handleShiftRequest} className="glass-btn success" style={{ flex: 1, padding: '0.5rem', fontSize: '0.9rem' }}>Submit</button>
-                       <button onClick={() => setShowShiftForm(false)} className="glass-btn danger" style={{ flex: 1, padding: '0.5rem', fontSize: '0.9rem' }}>Cancel</button>
+                       <button onClick={handleShiftRequest} className="glass-btn success" style={{ flex: 1, padding: '0.4rem', fontSize: '0.8rem' }}>Submit</button>
+                       <button onClick={() => setShowShiftForm(false)} className="glass-btn danger" style={{ flex: 1, padding: '0.4rem', fontSize: '0.8rem' }}>Cancel</button>
                     </div>
                  </div>
               )}
             </div>
-          </div>
+          </GlassCard>
 
-          {/* COLUMN 2: MOMENTUM STREAK & INVENTORY (ONLY VISIBLE FOR JEEVAN) */}
+          {/* CARD 2: WEBCAM FEED */}
+          <GlassCard title="Identity Verification" className="bento-col-4">
+            <div className="camera-container" style={{ flex: 1, minHeight: '190px', display: 'flex', borderRadius: '16px', overflow: 'hidden' }}>
+              <video ref={videoRef} autoPlay playsInline muted style={{ objectFit: 'cover', width: '100%', height: '100%' }} />
+            </div>
+            <p style={{ fontSize: '0.75rem', opacity: 0.6, marginTop: '0.8rem', marginBottom: 0, textAlign: 'center' }}>
+              Facial identity tracking verification is online.
+            </p>
+          </GlassCard>
+
+          {/* CARD 3: SHIFT ACTIONS */}
+          <GlassCard title="Shift Actions" className="bento-col-4">
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '1rem', padding: '0.5rem 0' }}>
+              {activeLog ? (
+                <>
+                  <div style={{ textAlign: 'center' }}>
+                    <h3 style={{ color: 'var(--success-color)', fontSize: '1.5rem', fontWeight: 700, margin: 0 }}>Active Shift</h3>
+                    <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.85rem' }}>Started: {new Date(activeLog.CheckInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                    <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.85rem', opacity: 0.8 }}>Network: {activeLog.LocationStatus}</p>
+                  </div>
+                  <button onClick={() => handleAction('CHECKOUT')} className="glass-btn danger" style={{ width: '100%', fontSize: '1.05rem', padding: '0.8rem', borderRadius: '14px' }}>
+                    End Shift & Check Out
+                  </button>
+                </>
+              ) : completedLog ? (
+                <>
+                  <div style={{ textAlign: 'center' }}>
+                    <h3 style={{ color: 'var(--primary-hover)', fontSize: '1.5rem', fontWeight: 700, margin: 0 }}>Shift Completed</h3>
+                    <p style={{ margin: '0.4rem 0', fontSize: '0.85rem', opacity: 0.8 }}>You completed your shift log. Rest up!</p>
+                    <p style={{ margin: 0, fontSize: '0.8rem', opacity: 0.6 }}>Out: {new Date(completedLog.CheckOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ textAlign: 'center' }}>
+                    <h3 style={{ fontSize: '1.3rem', fontWeight: 600, margin: 0 }}>Ready to Work</h3>
+                    <p style={{ margin: '0.3rem 0 0 0', fontSize: '0.8rem', opacity: 0.7 }}>Check in using webcam scan.</p>
+                  </div>
+                  <button onClick={() => handleAction('CHECKIN')} className="glass-btn success" style={{ width: '100%', fontSize: '1.05rem', padding: '0.8rem', borderRadius: '14px' }}>
+                    Verify & Check In
+                  </button>
+                </>
+              )}
+
+              {error && (
+                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem', marginTop: '0.4rem' }}>
+                    <p style={{ color: 'var(--danger-color)', margin: 0, fontSize: '0.8rem', textAlign: 'center' }}>{error}</p>
+                    {(error.toLowerCase().includes('camera') || error.toLowerCase().includes('cam')) && (
+                       <button onClick={startCamera} className="glass-btn" style={{ padding: '0.2rem 0.6rem', fontSize: '0.75rem', borderRadius: '8px', borderColor: 'orange', color: 'orange' }}>
+                          Retry Webcam
+                       </button>
+                    )}
+                 </div>
+              )}
+              {message && <p style={{ color: 'var(--success-color)', marginTop: '0.4rem', fontSize: '0.85rem', textAlign: 'center', fontWeight: 600 }}>{message}</p>}
+            </div>
+          </GlassCard>
+
+          {/* CARD 4: MOMENTUM STREAK (ONLY VISIBLE FOR JEEVAN) */}
           {isJeevan && (
-            <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', position: 'relative', overflow: 'hidden' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h3 style={{ margin: 0 }}>Momentum Streak</h3>
-                <span style={{ fontSize: '0.9rem', background: 'rgba(255,255,255,0.08)', padding: '0.2rem 0.6rem', borderRadius: '12px', color: 'orange', fontWeight: 'bold' }}>
-                  {user.current_streak || 0} Days 🔥
-                </span>
-              </div>
-
-              <div style={{ background: 'rgba(0, 0, 0, 0.2)', padding: '1.2rem', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.05)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', alignItems: 'center', fontSize: '0.9rem' }}>
-                  <span style={{ opacity: 0.8 }}>Milestone Progress:</span>
-                  <strong>{user.current_streak || 0} / 30 Days</strong>
+            <GlassCard title="Momentum Streak" className="bento-col-5">
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <div className="text-gradient-white" style={{ fontSize: '3.6rem', lineHeight: 1 }}>
+                    {user.current_streak || 0} <span style={{ fontSize: '1.2rem', color: '#9ca3af', fontWeight: 600 }}>Days 🔥</span>
+                  </div>
+                  <p style={{ margin: '0.4rem 0 1.2rem 0', fontSize: '0.8rem', opacity: 0.7 }}>Consecutive perfect attendance checks.</p>
                 </div>
-                
-                {/* Streak Progress Bar with Milestones */}
-                <div style={{ width: '100%', height: '8px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px', overflow: 'visible', marginBottom: '1.5rem', position: 'relative' }}>
-                  <div style={{ 
-                    width: `${Math.min(((user.current_streak || 0) / 30) * 100, 100)}%`, 
-                    height: '100%', 
-                    background: 'linear-gradient(90deg, #3b82f6 0%, #10b981 50%, #8b5cf6 100%)',
-                    borderRadius: '4px',
-                    transition: 'width 0.8s cubic-bezier(0.4, 0, 0.2, 1)'
-                  }} />
+
+                <div style={{ background: 'rgba(0, 0, 0, 0.15)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.03)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem', alignItems: 'center', fontSize: '0.8rem' }}>
+                    <span style={{ opacity: 0.8 }}>Milestone:</span>
+                    <strong>{user.current_streak || 0} / 30 Days</strong>
+                  </div>
                   
-                  {/* Milestone Indicators */}
-                  <div style={{ position: 'absolute', top: '12px', left: '33.3%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ width: '5px', height: '5px', borderRadius: '50%', background: (user.current_streak || 0) >= 10 ? '#3b82f6' : 'rgba(255,255,255,0.3)' }} />
-                    <span style={{ fontSize: '0.6rem', opacity: (user.current_streak || 0) >= 10 ? 1 : 0.6, marginTop: '2px', color: (user.current_streak || 0) >= 10 ? '#60a5fa' : 'white' }}>10d Drop</span>
-                  </div>
+                  <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'visible', marginBottom: '1.2rem', position: 'relative' }}>
+                    <div style={{ 
+                      width: `${Math.min(((user.current_streak || 0) / 30) * 100, 100)}%`, 
+                      height: '100%', 
+                      background: 'linear-gradient(90deg, #3b82f6 0%, #10b981 50%, #8b5cf6 100%)',
+                      borderRadius: '3px',
+                      transition: 'width 0.8s cubic-bezier(0.4, 0, 0.2, 1)'
+                    }} />
+                    
+                    {/* Milestone Indicators */}
+                    <div style={{ position: 'absolute', top: '10px', left: '33.3%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      <div style={{ width: '4px', height: '4px', borderRadius: '50%', background: (user.current_streak || 0) >= 10 ? '#3b82f6' : 'rgba(255,255,255,0.3)' }} />
+                      <span style={{ fontSize: '0.55rem', opacity: (user.current_streak || 0) >= 10 ? 1 : 0.6, marginTop: '2px', color: (user.current_streak || 0) >= 10 ? '#60a5fa' : 'white' }}>10d Drop</span>
+                    </div>
 
-                  <div style={{ position: 'absolute', top: '12px', left: '66.6%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ width: '5px', height: '5px', borderRadius: '50%', background: (user.current_streak || 0) >= 20 ? '#10b981' : 'rgba(255,255,255,0.3)' }} />
-                    <span style={{ fontSize: '0.6rem', opacity: (user.current_streak || 0) >= 20 ? 1 : 0.6, marginTop: '2px', color: (user.current_streak || 0) >= 20 ? '#34d399' : 'white' }}>20d Drop</span>
-                  </div>
+                    <div style={{ position: 'absolute', top: '10px', left: '66.6%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      <div style={{ width: '4px', height: '4px', borderRadius: '50%', background: (user.current_streak || 0) >= 20 ? '#10b981' : 'rgba(255,255,255,0.3)' }} />
+                      <span style={{ fontSize: '0.55rem', opacity: (user.current_streak || 0) >= 20 ? 1 : 0.6, marginTop: '2px', color: (user.current_streak || 0) >= 20 ? '#34d399' : 'white' }}>20d Drop</span>
+                    </div>
 
-                  <div style={{ position: 'absolute', top: '12px', left: '100%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ width: '5px', height: '5px', borderRadius: '50%', background: (user.current_streak || 0) >= 30 ? '#8b5cf6' : 'rgba(255,255,255,0.3)' }} />
-                    <span style={{ fontSize: '0.6rem', opacity: (user.current_streak || 0) >= 30 ? 1 : 0.6, marginTop: '2px', color: (user.current_streak || 0) >= 30 ? '#a78bfa' : 'white' }}>30d Drop</span>
+                    <div style={{ position: 'absolute', top: '10px', left: '100%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      <div style={{ width: '4px', height: '4px', borderRadius: '50%', background: (user.current_streak || 0) >= 30 ? '#8b5cf6' : 'rgba(255,255,255,0.3)' }} />
+                      <span style={{ fontSize: '0.55rem', opacity: (user.current_streak || 0) >= 30 ? 1 : 0.6, marginTop: '2px', color: (user.current_streak || 0) >= 30 ? '#a78bfa' : 'white' }}>30d Drop</span>
+                    </div>
                   </div>
                 </div>
               </div>
+            </GlassCard>
+          )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', flex: 1 }}>
-                <h4 style={{ margin: 0, fontSize: '1.1rem', opacity: 0.9 }}>Unlocked Pass Wallet</h4>
-                <p style={{ margin: 0, fontSize: '0.8rem', opacity: 0.7 }}>Click a pass to activate waiver. Automatic HR bypass.</p>
-                
-                {redemptionMessage && (
-                  <div style={{ padding: '0.6rem 1rem', background: 'rgba(34, 197, 94, 0.15)', border: '1px solid var(--success-color)', borderRadius: '8px', color: '#86efac', fontSize: '0.85rem', marginTop: '0.5rem' }}>
-                    ✅ {redemptionMessage}
-                  </div>
-                )}
-                {redemptionError && (
-                  <div style={{ padding: '0.6rem 1rem', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid var(--danger-color)', borderRadius: '8px', color: '#fca5a5', fontSize: '0.85rem', marginTop: '0.5rem' }}>
-                    ❌ {redemptionError}
-                  </div>
-                )}
+          {/* CARD 5: UNLOCKED PASS WALLET (ONLY VISIBLE FOR JEEVAN) */}
+          {isJeevan && (
+            <GlassCard title="Unlocked Pass Wallet" className="bento-col-7">
+              <p style={{ margin: '0 0 0.8rem 0', fontSize: '0.8rem', opacity: 0.7 }}>Click a pass to activate waiver. Automatic HR bypass.</p>
+              
+              {redemptionMessage && (
+                <div style={{ padding: '0.5rem 0.8rem', background: 'rgba(34, 197, 94, 0.15)', border: '1px solid var(--success-color)', borderRadius: '8px', color: '#86efac', fontSize: '0.8rem', marginBottom: '0.8rem' }}>
+                  ✅ {redemptionMessage}
+                </div>
+              )}
+              {redemptionError && (
+                <div style={{ padding: '0.5rem 0.8rem', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid var(--danger-color)', borderRadius: '8px', color: '#fca5a5', fontSize: '0.8rem', marginBottom: '0.8rem' }}>
+                  ❌ {redemptionError}
+                </div>
+              )}
 
-                <div className="inventory-grid" style={{ overflowY: 'auto', maxHeight: '240px', paddingRight: '4px' }}>
-                  {Array.isArray(user.inventory) && user.inventory.length > 0 ? (
-                    user.inventory.map((pass: string, pIdx: number) => {
-                      const info = passInfoMap[pass] || {
-                        title: 'Unknown Pass',
-                        desc: 'No details available.',
-                        icon: '🎟️',
-                        themeColor: '#fff',
-                        bgGradient: 'linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%)'
-                      };
-                      return (
-                        <div 
-                          key={pIdx} 
-                          className="inventory-card"
+              <div className="inventory-grid" style={{ overflowY: 'auto', maxHeight: '180px', paddingRight: '4px', marginTop: 0 }}>
+                {Array.isArray(user.inventory) && user.inventory.length > 0 ? (
+                  user.inventory.map((pass: string, pIdx: number) => {
+                    const info = passInfoMap[pass] || {
+                      title: 'Unknown Pass',
+                      desc: 'No details available.',
+                      icon: '🎟️',
+                      themeColor: '#fff',
+                      bgGradient: 'linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%)'
+                    };
+                    return (
+                      <div 
+                        key={pIdx} 
+                        className="inventory-card"
+                        style={{ 
+                          background: info.bgGradient,
+                          borderColor: `rgba(255, 255, 255, 0.08)`,
+                          minHeight: '125px'
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.3rem' }}>
+                            <span style={{ fontSize: '1.4rem' }}>{info.icon}</span>
+                            <span style={{ 
+                              fontSize: '0.6rem', 
+                              fontWeight: 'bold', 
+                              color: info.themeColor, 
+                              textTransform: 'uppercase', 
+                              border: `1px solid ${info.themeColor}`, 
+                              padding: '0.1rem 0.3rem', 
+                              borderRadius: '4px',
+                              background: 'rgba(0,0,0,0.2)'
+                            }}>
+                              Unlocked
+                            </span>
+                          </div>
+                          <h4 style={{ margin: 0, fontSize: '0.85rem', color: '#fff' }}>{info.title}</h4>
+                          <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.65rem', opacity: 0.8, lineHeight: 1.25 }}>{info.desc}</p>
+                        </div>
+                        
+                        <button
+                          onClick={() => {
+                            if (confirm(`Are you sure you want to activate your ${info.title}?`)) {
+                              handleRedeem(pass);
+                            }
+                          }}
+                          disabled={redeemLoading === pass}
+                          className="glass-btn"
                           style={{ 
-                            background: info.bgGradient,
-                            borderColor: `rgba(255, 255, 255, 0.08)`
+                            padding: '0.3rem', 
+                            fontSize: '0.75rem', 
+                            borderRadius: '6px', 
+                            width: '100%', 
+                            marginTop: '0.6rem',
+                            minHeight: '24px',
+                            background: 'rgba(255,255,255,0.08)',
+                            color: 'white',
+                            borderColor: info.themeColor
                           }}
                         >
-                          <div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                              <span style={{ fontSize: '1.5rem' }}>{info.icon}</span>
-                              <span style={{ 
-                                fontSize: '0.65rem', 
-                                fontWeight: 'bold', 
-                                color: info.themeColor, 
-                                textTransform: 'uppercase', 
-                                border: `1px solid ${info.themeColor}`, 
-                                padding: '0.1rem 0.4rem', 
-                                borderRadius: '4px',
-                                background: 'rgba(0,0,0,0.2)'
-                              }}>
-                                Unlocked
-                              </span>
-                            </div>
-                            <h4 style={{ margin: 0, fontSize: '0.9rem', color: '#fff' }}>{info.title}</h4>
-                            <p style={{ margin: '0.3rem 0 0 0', fontSize: '0.7rem', opacity: 0.8, lineHeight: 1.3 }}>{info.desc}</p>
-                          </div>
-                          
-                          <button
-                            onClick={() => {
-                              if (confirm(`Are you sure you want to activate your ${info.title}?`)) {
-                                handleRedeem(pass);
-                              }
-                            }}
-                            disabled={redeemLoading === pass}
-                            className="glass-btn"
-                            style={{ 
-                              padding: '0.4rem', 
-                              fontSize: '0.8rem', 
-                              borderRadius: '8px', 
-                              width: '100%', 
-                              marginTop: '0.8rem',
-                              minHeight: '28px',
-                              background: 'rgba(255,255,255,0.1)',
-                              color: 'white',
-                              borderColor: info.themeColor
-                            }}
-                          >
-                            {redeemLoading === pass ? 'Activating...' : 'Activate Pass'}
-                          </button>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <div style={{ 
-                      gridColumn: '1 / -1', 
-                      padding: '1.5rem 1rem', 
-                      textAlign: 'center', 
-                      background: 'rgba(0,0,0,0.15)', 
-                      borderRadius: '12px',
-                      border: '1px dashed rgba(255,255,255,0.1)'
-                    }}>
-                      <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>No milestone drops unlocked yet. Complete shifts to build your momentum streak!</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-        {/* COLUMN 3: SHIFT STATUS ACTIONS */}
-        <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '2rem', textAlign: 'center' }}>
-          {activeLog ? (
-            <>
-              <div>
-                <h3 style={{ color: 'var(--success-color)', fontSize: '2rem', marginBottom: '1rem' }}>Active Shift</h3>
-                <p><strong>Started at:</strong> {new Date(activeLog.CheckInTime).toLocaleTimeString()}</p>
-                <p><strong>Location:</strong> {activeLog.LocationStatus}</p>
-              </div>
-              <button onClick={() => handleAction('CHECKOUT')} className="glass-btn danger" style={{ width: '100%', fontSize: '1.2rem', padding: '1.5rem' }}>
-                End Shift & Check Out
-              </button>
-            </>
-          ) : completedLog ? (
-            <>
-              <div>
-                <h3 style={{ color: 'var(--primary-color)', fontSize: '2rem', marginBottom: '1rem' }}>Shift Completed</h3>
-                <p>You have successfully completed your shift for today. Have a great rest of your day!</p>
-                <p style={{ marginTop: '0.5rem' }}><strong>Completed at:</strong> {new Date(completedLog.CheckOutTime).toLocaleTimeString()}</p>
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <h3 style={{ fontSize: '2rem', marginBottom: '1rem' }}>Ready to Work</h3>
-                <p>Verify your identity via webcam to officially check in.</p>
-              </div>
-              <button onClick={() => handleAction('CHECKIN')} className="glass-btn success" style={{ width: '100%', fontSize: '1.2rem', padding: '1.5rem' }}>
-                Verify & Check In
-              </button>
-            </>
-          )}
-
-          {error && (
-             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.8rem', marginTop: '1rem' }}>
-                <p style={{ color: 'var(--danger-color)', margin: 0 }}>{error}</p>
-                {(error.toLowerCase().includes('camera') || error.toLowerCase().includes('cam')) && (
-                   <button onClick={startCamera} className="glass-btn" style={{ padding: '0.4rem 1.2rem', fontSize: '0.9rem', borderColor: 'orange', color: 'orange' }}>
-                      ⚙️ Retry Webcam Access
-                   </button>
-                )}
-             </div>
-          )}
-          {message && <p style={{ color: 'var(--success-color)', marginTop: '1rem' }}>{message}</p>}
-        </div>
-      </div>
-
-      {/* V2 TASK MANAGEMENT AND Q&A MODULES */}
-      <h3 style={{ marginTop: '3rem', marginBottom: '1.5rem' }}>Project Toolkit</h3>
-      <div className="grid-2">
-         {/* THE TO-DO BOARD */}
-         <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', maxHeight: '500px' }}>
-            <h3 style={{ marginBottom: '1rem', color: 'var(--success-color)' }}>My Tasks</h3>
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-               {tasks.map(task => (
-                  <div key={task.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.05)', padding: '1.2rem', borderRadius: '12px', borderLeft: task.Status === 'Completed' ? '4px solid var(--success-color)' : '4px solid var(--primary-hover)' }}>
-                     <div>
-                        <h4 style={{ margin: '0 0 0.3rem 0', textDecoration: task.Status === 'Completed' ? 'line-through' : 'none', opacity: task.Status === 'Completed' ? 0.5 : 1 }}>
-                           {task.Title}
-                        </h4>
-                        <p style={{ fontSize: '0.8rem', opacity: 0.6 }}>Assigned by {task.ManagerEmail}</p>
-                     </div>
-                     {task.Status === 'Pending' ? (
-                         <button onClick={() => completeTask(task.id)} className="glass-btn success" style={{ padding: '0.5rem 1rem', fontSize: '0.9rem' }}>Mark Complete</button>
-                     ) : (
-                         <span style={{ fontSize: '0.9rem', color: 'var(--success-color)' }}>Completed</span>
-                     )}
+                          {redeemLoading === pass ? 'Activating...' : 'Activate Pass'}
+                        </button>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div style={{ 
+                    gridColumn: '1 / -1', 
+                    padding: '1.5rem 1rem', 
+                    textAlign: 'center', 
+                    background: 'rgba(0,0,0,0.15)', 
+                    borderRadius: '12px',
+                    border: '1px dashed rgba(255,255,255,0.1)'
+                  }}>
+                    <p style={{ fontSize: '0.75rem', opacity: 0.6, margin: 0 }}>No milestone drops unlocked yet. Complete shifts to build your momentum streak!</p>
                   </div>
-               ))}
-               {tasks.length === 0 && <p style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem' }}>No tasks assigned right now.</p>}
-            </div>
-         </div>
+                )}
+              </div>
+            </GlassCard>
+          )}
 
-         {/* THE Q&A FORUM */}
-         <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', maxHeight: '500px' }}>
-            <h3 style={{ marginBottom: '1rem', color: '#3b82f6' }}>Team Q&A Board</h3>
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1rem' }}>
-               {qnaThreads.map(msg => {
-                   const isMe = msg.SenderEmail === user.Email;
-                   return (
-                     <div key={msg.id} style={{ alignSelf: isMe ? 'flex-end' : 'flex-start', maxWidth: '85%', background: isMe ? 'var(--primary-hover)' : 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', borderBottomRightRadius: isMe ? '2px' : '12px', borderBottomLeftRadius: !isMe ? '2px' : '12px' }}>
-                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', marginBottom: '0.5rem', opacity: 0.8, fontSize: '0.8rem' }}>
-                            <span style={{ fontWeight: 600 }}>{msg.SenderName} {isMe ? '(You)' : ''}</span>
-                            <span>{new Date(msg.CreatedAt).toLocaleTimeString()}</span>
-                         </div>
-                         <p style={{ margin: 0, lineHeight: 1.4 }}>{msg.Message}</p>
-                     </div>
-                   );
-                })}
-                {qnaThreads.length === 0 && <p style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem' }}>No discussions yet.</p>}
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-               <input 
-                  className="glass-input" 
-                  style={{ flex: 1, padding: '0.8rem' }} 
-                  placeholder="Ask a question or reply..." 
-                  value={qnaMessage}
-                  onChange={(e) => setQnaMessage(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && submitQna()}
-               />
-               <button onClick={submitQna} className="glass-btn success" style={{ padding: '0 1rem' }}>Send</button>
-            </div>
-         </div>
+          {/* PROJECT TOOLKIT SUBHEADER */}
+          <div className="bento-col-12" style={{ marginTop: '1rem', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '0.5rem' }}>
+             <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 600, color: 'var(--primary-hover)' }}>Project Toolkit</h3>
+          </div>
+
+          {/* CARD 6: TO-DO Tasks */}
+          <GlassCard title="My Tasks" className="bento-col-6">
+             <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.8rem', maxHeight: '250px' }}>
+                {tasks.map(task => (
+                   <div key={task.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '0.9rem 1.1rem', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.04)', borderLeft: task.Status === 'Completed' ? '4px solid var(--success-color)' : '4px solid var(--primary-hover)' }}>
+                      <div>
+                         <h4 style={{ margin: '0 0 0.2rem 0', fontSize: '0.9rem', textDecoration: task.Status === 'Completed' ? 'line-through' : 'none', opacity: task.Status === 'Completed' ? 0.5 : 1 }}>
+                            {task.Title}
+                         </h4>
+                         <p style={{ fontSize: '0.75rem', opacity: 0.6, margin: 0 }}>Assigned by {task.ManagerEmail}</p>
+                      </div>
+                      {task.Status === 'Pending' ? (
+                          <button onClick={() => completeTask(task.id)} className="glass-btn success" style={{ padding: '0.3rem 0.8rem', fontSize: '0.75rem', borderRadius: '8px' }}>Mark Complete</button>
+                      ) : (
+                          <span style={{ fontSize: '0.75rem', color: 'var(--success-color)' }}>Completed</span>
+                      )}
+                   </div>
+                ))}
+                {tasks.length === 0 && <p style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem', fontSize: '0.8rem' }}>No tasks assigned right now.</p>}
+             </div>
+          </GlassCard>
+
+          {/* CARD 7: Q&A Board */}
+          <GlassCard title="Team Q&A Board" className="bento-col-6">
+             <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.8rem', marginBottom: '1rem', maxHeight: '180px' }}>
+                {qnaThreads.map(msg => {
+                    const isMe = msg.SenderEmail === user.Email;
+                    return (
+                      <div key={msg.id} style={{ alignSelf: isMe ? 'flex-end' : 'flex-start', maxWidth: '85%', background: isMe ? 'var(--primary-hover)' : 'rgba(255,255,255,0.04)', padding: '0.7rem 0.9rem', borderRadius: '12px', borderBottomRightRadius: isMe ? '2px' : '12px', borderBottomLeftRadius: !isMe ? '2px' : '12px', border: '1px solid rgba(255,255,255,0.02)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', marginBottom: '0.2rem', opacity: 0.8, fontSize: '0.75rem' }}>
+                             <span style={{ fontWeight: 600 }}>{msg.SenderName} {isMe ? '(You)' : ''}</span>
+                             <span>{new Date(msg.CreatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          </div>
+                          <p style={{ margin: 0, lineHeight: 1.35, fontSize: '0.8rem' }}>{msg.Message}</p>
+                      </div>
+                    );
+                 })}
+                 {qnaThreads.length === 0 && <p style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem', fontSize: '0.8rem' }}>No discussions yet.</p>}
+             </div>
+             <div style={{ display: 'flex', gap: '0.5rem', marginTop: 'auto' }}>
+                <input 
+                   className="glass-input" 
+                   style={{ flex: 1, padding: '0.5rem 0.8rem', fontSize: '0.85rem' }} 
+                   placeholder="Ask a question or reply..." 
+                   value={qnaMessage}
+                   onChange={(e) => setQnaMessage(e.target.value)}
+                   onKeyDown={(e) => e.key === 'Enter' && submitQna()}
+                />
+                <button onClick={submitQna} className="glass-btn success" style={{ padding: '0 0.8rem', borderRadius: '8px', fontSize: '0.8rem' }}>Send</button>
+             </div>
+          </GlassCard>
+        </div>
+
       </div>
-      
-      <div style={{ position: 'fixed', top: '10%', left: '-10%', width: '400px', height: '400px', background: 'var(--primary-color)', filter: 'blur(150px)', opacity: 0.15, zIndex: -1, borderRadius: '50%' }}></div>
-      
-    </div>
     </>
   );
 }
