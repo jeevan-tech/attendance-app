@@ -1487,12 +1487,36 @@ export default function ManagerDashboard() {
                     
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem', fontSize: '0.9rem' }}>
                       <span style={{ fontWeight: '500', opacity: 0.8 }}>Current Streak:</span>
-                      <span style={{ color: 'orange', fontWeight: 'bold' }}>{member.current_streak_days || 0} Days 🔥</span>
+                      <span style={{ color: 'orange', fontWeight: 'bold' }}>{member.current_streak || 0} Days 🔥</span>
                     </div>
                     
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem', fontSize: '0.9rem' }}>
-                      <span style={{ fontWeight: '500', opacity: 0.8 }}>Flow Balance:</span>
-                      <span style={{ color: 'var(--success-color)', fontWeight: 'bold' }}>⚡ {member.flow_points_balance || 0} FP (Stage {member.core_evolution_stage || 1})</span>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', marginBottom: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.8rem', fontSize: '0.9rem' }}>
+                      <span style={{ fontWeight: '500', opacity: 0.8 }}>Inventory Wallet:</span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.4rem' }}>
+                        {Array.isArray(member.inventory) && member.inventory.length > 0 ? (
+                          member.inventory.map((pass: string, pIdx: number) => {
+                            let badgeColor = 'rgba(255,255,255,0.1)';
+                            let displayName = pass;
+                            if (pass === 'late_pass') { badgeColor = 'rgba(96, 165, 250, 0.2)'; displayName = '🎟️ Late Pass'; }
+                            else if (pass === 'friday_pass') { badgeColor = 'rgba(52, 211, 153, 0.2)'; displayName = '🕒 Half-Day Fri'; }
+                            else if (pass === 'remote_day') { badgeColor = 'rgba(167, 139, 250, 0.2)'; displayName = '🏠 Remote Day'; }
+                            return (
+                              <span key={pIdx} style={{ 
+                                background: badgeColor, 
+                                border: '1px solid rgba(255,255,255,0.1)',
+                                padding: '0.2rem 0.5rem', 
+                                borderRadius: '6px', 
+                                fontSize: '0.75rem',
+                                color: 'white'
+                              }}>
+                                {displayName}
+                              </span>
+                            );
+                          })
+                        ) : (
+                          <span style={{ opacity: 0.5, fontSize: '0.8rem' }}>No passes unlocked</span>
+                        )}
+                      </div>
                     </div>
                     
                     {/* MONTHLY SHIFT ALLOCATOR SYSTEM */}

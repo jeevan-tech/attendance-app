@@ -180,3 +180,129 @@ p {
 .table-row-hover:hover {
   background: rgba(255, 255, 255, 0.04);
 }
+
+/* ==========================================
+   AURORA CANVAS & INVENTORY CARDS STYLING
+   ========================================== */
+
+.aurora-bg-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: -2;
+  overflow: hidden;
+  background: #020205;
+  transition: background-color 1.5s ease-in-out;
+}
+
+.aurora-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(120px);
+  opacity: 0.4;
+  mix-blend-mode: screen;
+  transition: background 1.5s ease-in-out, width 1.5s ease-in-out, height 1.5s ease-in-out;
+  animation: aurora-float 25s infinite alternate ease-in-out;
+}
+
+.aurora-blob-1 {
+  width: 50vw;
+  height: 50vw;
+  top: -10%;
+  left: -10%;
+  animation-duration: 22s;
+}
+
+.aurora-blob-2 {
+  width: 55vw;
+  height: 55vw;
+  bottom: -15%;
+  right: -10%;
+  animation-duration: 28s;
+  animation-delay: -5s;
+}
+
+.aurora-blob-3 {
+  width: 40vw;
+  height: 40vw;
+  top: 25%;
+  left: 45%;
+  animation-duration: 32s;
+  animation-delay: -10s;
+}
+
+@keyframes aurora-float {
+  0% {
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  33% {
+    transform: translate(6vw, 10vh) scale(1.1) rotate(120deg);
+  }
+  66% {
+    transform: translate(-8vw, 4vh) scale(0.95) rotate(240deg);
+  }
+  100% {
+    transform: translate(0, 0) scale(1) rotate(360deg);
+  }
+}
+
+/* Frosted glass inventory card with shine & tilt animations */
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.2rem;
+  margin-top: 1rem;
+}
+
+.inventory-card {
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 1.2rem;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.4s cubic-bezier(0.165, 0.84, 0.44, 1), border-color 0.3s ease, box-shadow 0.4s ease;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 140px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+}
+
+.inventory-card:hover {
+  transform: translateY(-6px) scale(1.02);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+
+.inventory-card::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -60%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0) 30%,
+    rgba(255, 255, 255, 0.1) 45%,
+    rgba(255, 255, 255, 0.2) 50%,
+    rgba(255, 255, 255, 0.1) 55%,
+    rgba(255, 255, 255, 0) 70%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: rotate(-30deg);
+  transition: transform 0.8s ease;
+  pointer-events: none;
+}
+
+.inventory-card:hover::after {
+  transform: translate(80%, 80%) rotate(-30deg);
+}
+

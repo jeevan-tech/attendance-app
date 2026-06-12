@@ -35,8 +35,8 @@ export async function GET(request: Request) {
         const checkInTime = new Date(log.CheckInTime).getTime();
         const diffHours = (nowTime - checkInTime) / 36e5;
         
-        if (diffHours >= 9) {
-          const autoCheckOutTime = new Date(checkInTime + 9 * 36e5).toISOString();
+        if (diffHours >= 11) {
+          const autoCheckOutTime = new Date(checkInTime + 11 * 36e5).toISOString();
           
           // Persist the auto-checkout in the database
           await supabase
@@ -199,10 +199,10 @@ export async function PUT(request: Request) {
         const now = new Date();
         const diffHours = Math.abs(now.getTime() - checkInTime.getTime()) / 36e5;
 
-        if (diffHours >= 9) {
-          // Force automatic checkout at exactly 9 hours
+        if (diffHours >= 11) {
+          // Force automatic checkout at exactly 11 hours
           updateDoc = {
-             CheckOutTime: new Date(checkInTime.getTime() + 9 * 36e5).toISOString(),
+             CheckOutTime: new Date(checkInTime.getTime() + 11 * 36e5).toISOString(),
              is_auto_checked_out: true,
              ValidShift: false
           };
