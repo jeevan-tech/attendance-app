@@ -173,7 +173,7 @@ export default function Dashboard() {
         const data = await res.json();
         if (data.success) {
           if (data.log.is_auto_checked_out || data.log.CheckOutTime) {
-            // Server forced auto-checkout (9 hours reached)
+            // Server forced auto-checkout (11 hours reached)
             setActiveLog(null);
             setCompletedLog(data.log);
             setMessage("You were automatically checked out by the system (shift duration limit reached).");
