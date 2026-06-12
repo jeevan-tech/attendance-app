@@ -9,9 +9,13 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const managerEmail = searchParams.get('managerEmail');
     const userEmail = searchParams.get('userEmail');
+    const limit = searchParams.get('limit');
 
     const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com', 'baliji.jeevansaisantosh@movate.com'];
-    let query = supabase.from('logs').select('*').order('CheckInTime', { ascending: false });
+    
+    // Exclude large base64 JPEG strings (SelfieIn/SelfieOut) to dramatically speed up data transit
+    const selectFields = 'id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, IPAddress, CheckInTime, CheckOutTime, ManagerComment, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping';
+    let query = supabase.from('logs').select(selectFields).order('CheckInTime', { ascending: false });
 
     if (managerEmail) {
       const isSuperAdmin = superAdmins.includes(managerEmail.toLowerCase().trim());
@@ -20,6 +24,13 @@ export async function GET(request: Request) {
       }
     } else if (userEmail) {
       query = query.ilike('UserEmail', userEmail);
+    }
+
+    if (limit) {
+      const parsedLimit = parseInt(limit, 10);
+      if (!isNaN(parsedLimit)) {
+        query = query.limit(parsedLimit);
+      }
     }
 
     const { data: logs, error } = await query;

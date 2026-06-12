@@ -204,19 +204,42 @@ export default function Dashboard() {
     }
     
     setUser(parsed);
-    fetchProfile(parsed.Email);
-    fetchState(parsed.Email);
-    fetchV2Data(parsed.Email);
-    fetchIp();
-    startCamera();
+    
+    // Segment loading: fetch critical profile and state concurrently
+    const loadCriticalData = async () => {
+      try {
+        await Promise.all([
+          fetchProfile(parsed.Email),
+          fetchState(parsed.Email)
+        ]);
+      } catch (err) {
+        console.error("Critical dashboard loading failed:", err);
+      } finally {
+        setLoading(false);
+      }
+      
+      // Load non-blocking data asynchronously in the background
+      fetchV2Data(parsed.Email);
+      fetchIp();
+    };
+    loadCriticalData();
 
+  }, [router]);
+
+  // Synchronize webcam stream mounting with loading completion (when video tag is rendered in DOM)
+  useEffect(() => {
+    if (!loading && user) {
+      startCamera();
+    }
     return () => {
+      // Actively clean up camera stream on component unmount
       if (videoRef.current && videoRef.current.srcObject) {
          const stream = videoRef.current.srcObject as MediaStream;
          stream.getTracks().forEach(t => t.stop());
+         videoRef.current.srcObject = null;
       }
     };
-  }, [router]);
+  }, [loading, user]);
 
   // 💓 Client-Side Heartbeat Telemetry Ping (Every 15 minutes)
   useEffect(() => {
@@ -256,11 +279,11 @@ export default function Dashboard() {
 
   const fetchState = async (email: string) => {
     try {
-      const res = await fetch(`/api/logs?userEmail=${encodeURIComponent(email)}`);
+      // Fetch only the latest single log entry (limit=1) to prevent loading large historical lists
+      const res = await fetch(`/api/logs?userEmail=${encodeURIComponent(email)}&limit=1`);
       const data = await res.json();
-      if (data.success && data.logs.length > 0) {
-        const sortedLogs = data.logs.sort((a: any, b: any) => new Date(b.CheckInTime).getTime() - new Date(a.CheckInTime).getTime());
-        const mostRecentLog = sortedLogs[0];
+      if (data.success && data.logs && data.logs.length > 0) {
+        const mostRecentLog = data.logs[0];
         const now = new Date().getTime();
 
         if (!mostRecentLog.CheckOutTime) {
@@ -284,6 +307,9 @@ export default function Dashboard() {
                setCompletedLog(null);
             }
         }
+      } else {
+        setActiveLog(null);
+        setCompletedLog(null);
       }
     } catch {
        setError("Could not load previous logs.");
@@ -357,11 +383,20 @@ export default function Dashboard() {
 
   const fetchIp = async () => {
     try {
+      // Check session storage cache first to load instantly
+      const cached = sessionStorage.getItem('attendance_ip_info');
+      if (cached) {
+        setIpInfo(JSON.parse(cached));
+        return;
+      }
+
       const res = await fetch('https://api.ipify.org?format=json');
       const data = await res.json();
       const ip = data.ip;
-      const isOffice = ip.startsWith('104.');
-      setIpInfo({ ip, isOffice });
+      const isOffice = ip?.startsWith('104.') || false;
+      const info = { ip, isOffice };
+      setIpInfo(info);
+      sessionStorage.setItem('attendance_ip_info', JSON.stringify(info));
     } catch (e) {
       setIpInfo({ ip: 'Unknown', isOffice: false });
     }
@@ -381,20 +416,45 @@ export default function Dashboard() {
          videoRef.current.srcObject = null;
       }
       
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+      let stream: MediaStream;
+      try {
+        // Request camera with ideal constraints for tracking
+        stream = await navigator.mediaDevices.getUserMedia({ 
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } 
+        });
+      } catch (innerErr) {
+        console.warn("Retrying with minimal video constraints...", innerErr);
+        // Fallback to minimal constraints if ideal constraints fail
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      }
+
       if (videoRef.current) {
          videoRef.current.srcObject = stream;
          // Explicitly fire playback to prevent iOS/Safari mounting black stream faults natively
          videoRef.current.onloadedmetadata = () => {
              videoRef.current?.play().catch(e => console.error("Camera playback violation:", e));
          };
-         
-         // Clear any previous camera errors now that it succeeded
          setError('');
+      } else {
+         console.warn("Video ref is null when stream became active. Retrying link in 100ms...");
+         setTimeout(() => {
+           if (videoRef.current) {
+             videoRef.current.srcObject = stream;
+             videoRef.current.play().catch(e => console.error("Camera playback retry violation:", e));
+           }
+         }, 100);
       }
     } catch (err: any) { 
        console.error("Camera error:", err);
-       setError("Please allow camera permissions to mark attendance. (" + err.message + ")"); 
+       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+         setError("Camera access denied. Please click the camera icon in your browser URL bar to allow permissions.");
+       } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+         setError("No webcam found on this device. Please connect a camera.");
+       } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+         setError("Webcam is already in use by another application. Please close other apps and retry.");
+       } else {
+         setError("Webcam error: " + err.message + ". Please allow permissions and retry.");
+       }
     }
   };
 

@@ -41,8 +41,11 @@ export async function GET(request: Request) {
       );
     }
 
-    // Fetch all logs
-    const resLogs = await supabase.from('logs').select('*').order('CheckInTime', { ascending: false });
+    // Fetch all logs, excluding large base64 selfie blobs to avoid memory and transfer limits
+    const resLogs = await supabase
+      .from('logs')
+      .select('id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, CheckInTime, CheckOutTime, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping')
+      .order('CheckInTime', { ascending: false });
     if (resLogs.error) throw resLogs.error;
     let logs = resLogs.data || [];
 
