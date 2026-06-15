@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import HolographicDropdown from './_components/HolographicDropdown';
 
 const passInfoMap: Record<string, { title: string; desc: string; icon: string; themeColor: string; bgGradient: string }> = {
   late_pass: {
@@ -139,6 +140,15 @@ export default function Dashboard() {
   const [requestedShift, setRequestedShift] = useState('Morning Shift');
   const [shiftComments, setShiftComments] = useState('');
 
+  // Support Tickets / YAQ states
+  const [taxonomy, setTaxonomy] = useState<{ products: string[], categories: string[] }>({ products: [], categories: [] });
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [selectedProduct, setSelectedProduct] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [ticketSubmitting, setTicketSubmitting] = useState(false);
+  const [ticketMessage, setTicketMessage] = useState('');
+  const [ticketError, setTicketError] = useState('');
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const router = useRouter();
 
@@ -190,6 +200,88 @@ export default function Dashboard() {
     }
   };
 
+  const fetchTaxonomy = async () => {
+    try {
+      const res = await fetch('/api/forge/create');
+      const data = await res.json();
+      if (data.success && data.taxonomy) {
+        setTaxonomy({
+          products: data.taxonomy.custom_products || [],
+          categories: data.taxonomy.custom_categories || []
+        });
+        if (data.taxonomy.custom_products?.length > 0) {
+          setSelectedProduct(data.taxonomy.custom_products[0]);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to fetch taxonomy:', e);
+    }
+  };
+
+  const fetchTickets = async (email: string) => {
+    try {
+      const res = await fetch(`/api/support/tickets?agentId=${encodeURIComponent(email)}`);
+      const data = await res.json();
+      if (data.success) {
+        setTickets(data.tickets || []);
+      }
+    } catch (e) {
+      console.error('Failed to fetch tickets:', e);
+    }
+  };
+
+  const handleCreateCategory = async (newCat: string) => {
+    try {
+      const res = await fetch('/api/forge/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'category', value: newCat })
+      });
+      const data = await res.json();
+      if (data.success && data.taxonomy) {
+        setTaxonomy({
+          products: data.taxonomy.custom_products || [],
+          categories: data.taxonomy.custom_categories || []
+        });
+      }
+    } catch (e) {
+      console.error('Failed to create category:', e);
+    }
+  };
+
+  const handleSubmitTicket = async () => {
+    if (!selectedProduct || !selectedCategory) {
+      setTicketError('Please select both product sector and category.');
+      return;
+    }
+    setTicketSubmitting(true);
+    setTicketError('');
+    setTicketMessage('');
+    try {
+      const res = await fetch('/api/support/tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assigned_agent_id: user.Email,
+          product_sector: selectedProduct,
+          custom_category: selectedCategory
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTicketMessage(`Ticket ${data.ticket.ticket_id} submitted successfully!`);
+        setTickets(prev => [data.ticket, ...prev]);
+        setSelectedCategory('');
+      } else {
+        setTicketError(data.message || 'Failed to submit ticket.');
+      }
+    } catch (e) {
+      setTicketError('Network error submitting ticket.');
+    } finally {
+      setTicketSubmitting(false);
+    }
+  };
+
   useEffect(() => {
     const storedUser = localStorage.getItem('currentUser');
     if (!storedUser) {
@@ -221,6 +313,8 @@ export default function Dashboard() {
       // Load non-blocking data asynchronously in the background
       fetchV2Data(parsed.Email);
       fetchIp();
+      fetchTaxonomy();
+      fetchTickets(parsed.Email);
     };
     loadCriticalData();
 
@@ -970,8 +1064,90 @@ export default function Dashboard() {
                 <button onClick={submitQna} className="glass-btn success" style={{ padding: '0 0.8rem', borderRadius: '8px', fontSize: '0.8rem' }}>Send</button>
              </div>
           </GlassCard>
-        </div>
 
+          {/* CARD 8: Support Tickets & YAQ Desk (ONLY VISIBLE FOR JEEVAN) */}
+          {isJeevan && (
+            <GlassCard title="Support Operations & YAQ Desk" className="bento-col-12" style={{ marginTop: '1.5rem' }}>
+               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '2rem' }}>
+                  
+                  {/* Left Panel: Form to submit YAQ */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                     <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--primary-hover)', fontWeight: 600 }}>Create New YAQ Ticket</h4>
+                     
+                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Product Sector</label>
+                        <select 
+                           className="glass-input" 
+                           value={selectedProduct} 
+                           onChange={e => setSelectedProduct(e.target.value)}
+                           style={{ padding: '0.5rem 0.8rem', fontSize: '0.85rem', color: 'white' }}
+                        >
+                           {taxonomy.products.map((p, idx) => (
+                              <option key={idx} value={p} style={{ background: '#111827', color: 'white' }}>{p}</option>
+                           ))}
+                        </select>
+                     </div>
+
+                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Category</label>
+                        <HolographicDropdown 
+                           options={taxonomy.categories}
+                           selected={selectedCategory}
+                           onChange={setSelectedCategory}
+                           onCreateOption={handleCreateCategory}
+                           placeholder="Select or type category..."
+                        />
+                     </div>
+
+                     {ticketError && <p style={{ color: 'var(--danger-color)', margin: 0, fontSize: '0.8rem' }}>{ticketError}</p>}
+                     {ticketMessage && <p style={{ color: 'var(--success-color)', margin: 0, fontSize: '0.8rem', fontWeight: 600 }}>{ticketMessage}</p>}
+
+                     <button 
+                        onClick={handleSubmitTicket} 
+                        disabled={ticketSubmitting}
+                        className="glass-btn success"
+                        style={{ padding: '0.6rem', fontSize: '0.85rem', borderRadius: '10px', marginTop: '0.5rem' }}
+                     >
+                        {ticketSubmitting ? 'Submitting YAQ...' : 'Submit Support Ticket'}
+                     </button>
+                  </div>
+
+                  {/* Right Panel: Active Tickets List */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                     <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--primary-hover)', fontWeight: 600 }}>Active Support Tickets</h4>
+                     <div style={{ flex: 1, overflowY: 'auto', maxHeight: '280px', display: 'flex', flexDirection: 'column', gap: '0.65rem', paddingRight: '4px' }}>
+                        {tickets.map(t => (
+                           <div key={t.ticket_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255, 255, 255, 0.02)', padding: '0.75rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.04)' }}>
+                              <div>
+                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'white', fontFamily: 'monospace' }}>{t.ticket_id}</span>
+                                    <span style={{ fontSize: '0.65rem', background: 'rgba(168, 85, 247, 0.1)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.2)', padding: '0.1rem 0.35rem', borderRadius: '4px', textTransform: 'uppercase', fontWeight: 600 }}>{t.type}</span>
+                                 </div>
+                                 <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#d1d5db' }}>
+                                    <strong>{t.product_sector}</strong>: {t.custom_category}
+                                 </p>
+                              </div>
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
+                                 <span style={{ fontSize: '0.65rem', color: '#34d399', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#34d399', display: 'inline-block' }} />
+                                    {t.status}
+                                 </span>
+                                 <span style={{ fontSize: '0.6rem', color: '#6b7280' }}>
+                                    {new Date(t.created_at).toLocaleDateString()}
+                                 </span>
+                              </div>
+                           </div>
+                        ))}
+                        {tickets.length === 0 && (
+                           <p style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem', fontSize: '0.8rem' }}>No active tickets submitted.</p>
+                        )}
+                     </div>
+                  </div>
+
+               </div>
+            </GlassCard>
+          )}
+        </div>
       </div>
     </>
   );
