@@ -12,8 +12,19 @@ export default function ManagerDashboard() {
   // V2 Specific State Architectures
   const [tasks, setTasks] = useState<any[]>([]);
   const [qnaThreads, setQnaThreads] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin' | 'insights' | 'roster' | 'audit'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin' | 'insights' | 'roster' | 'audit' | 'matrix'>('analytics');
   const [uploadResults, setUploadResults] = useState<any>(null);
+
+  // Project Matrix State Architectures
+  const [matrixProjectFilter, setMatrixProjectFilter] = useState('All');
+  const [matrixTimeframe, setMatrixTimeframe] = useState('Today');
+  const [matrixCustomStart, setMatrixCustomStart] = useState('');
+  const [matrixCustomEnd, setMatrixCustomEnd] = useState('');
+  const [matrixEmployeeEmail, setMatrixEmployeeEmail] = useState('');
+  const [matrixProjectName, setMatrixProjectName] = useState('');
+  const [matrixFormSubmitting, setMatrixFormSubmitting] = useState(false);
+  const [matrixFormMessage, setMatrixFormMessage] = useState('');
+  const [matrixFormError, setMatrixFormError] = useState('');
   
   // Shift Audit State Architectures
   const [auditRecords, setAuditRecords] = useState<any[]>([]);
@@ -320,6 +331,40 @@ export default function ManagerDashboard() {
            setTeamMembers(teamMembers.map(u => u.UserEmail === email ? data.user : u));
         }
      } catch (e) { alert('Failed to process shift request'); }
+  };
+
+  const handleAssignProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!matrixEmployeeEmail || !matrixProjectName) {
+      setMatrixFormError('Please select an employee and specify a project.');
+      return;
+    }
+    setMatrixFormSubmitting(true);
+    setMatrixFormError('');
+    setMatrixFormMessage('');
+    try {
+      const res = await fetch('/api/users', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: matrixEmployeeEmail,
+          type: 'MANAGER_ASSIGN_PROJECT',
+          payload: { ProjectName: matrixProjectName }
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMatrixFormMessage(`Aligned ${matrixEmployeeEmail} to ${matrixProjectName} successfully!`);
+        setTeamMembers(prev => prev.map(m => m.UserEmail === matrixEmployeeEmail ? { ...m, ProjectName: matrixProjectName } : m));
+        setMatrixProjectName('');
+      } else {
+        setMatrixFormError(data.message || 'Failed to update project alignment.');
+      }
+    } catch (err) {
+      setMatrixFormError('Network error updating alignment.');
+    } finally {
+      setMatrixFormSubmitting(false);
+    }
   };
 
   const handleCreateTask = async (assigneeEmail: string, projectName: string) => {
@@ -670,6 +715,11 @@ export default function ManagerDashboard() {
          <button className={`glass-btn ${activeTab === 'insights' ? 'success' : ''}`} onClick={() => setActiveTab('insights')}>
              📈 Visual Analytics
          </button>
+         {(user?.Email || user?.UserEmail || '')?.toLowerCase().trim() === 'baliji.jeevansaisantosh@movate.com' && (
+             <button className={`glass-btn ${activeTab === 'matrix' ? 'success' : ''}`} onClick={() => setActiveTab('matrix')}>
+                 ⚡ Project Matrix
+             </button>
+         )}
          <button className={`glass-btn ${activeTab === 'projects' ? 'success' : ''}`} onClick={() => setActiveTab('projects')}>
              🚀 Project Board
          </button>
@@ -1452,6 +1502,367 @@ export default function ManagerDashboard() {
              )}
           </div>
        )}
+
+      {/* TAB 8: PROJECT MATRIX & ALIGNMENT DASHBOARD */}
+      {activeTab === 'matrix' && (
+         <div style={{ animation: 'fadeIn 0.3s ease-out', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+            {/* Header Glassmorphic Panel */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.01) 100%)', padding: '2rem', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 20px 40px rgba(0,0,0,0.3)', flexWrap: 'wrap', gap: '1.5rem' }}>
+               <div>
+                  <h2 style={{ margin: 0, background: 'linear-gradient(135deg, #a855f7 0%, #3b82f6 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontWeight: 800, fontSize: '1.8rem' }}>🌐 Employee Project Alignment Matrix</h2>
+                  <p style={{ opacity: 0.7, margin: '0.4rem 0 0 0', fontSize: '0.95rem' }}>Map employees to specific project streams and monitor their activity timelines dynamically across Daily, Monthly, Yearly, and Custom intervals.</p>
+               </div>
+            </div>
+
+            {/* Filter Panel */}
+            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center', background: 'rgba(0,0,0,0.2)', padding: '1.5rem', borderRadius: '12px' }}>
+               <div style={{ flex: 1, minWidth: '200px' }}>
+                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Project Stream Filter</label>
+                  <select 
+                     className="glass-input" 
+                     style={{ width: '100%', padding: '0.8rem' }} 
+                     value={matrixProjectFilter} 
+                     onChange={e => setMatrixProjectFilter(e.target.value)}
+                  >
+                     <option value="All">All Projects</option>
+                     {Array.from(new Set(teamMembers.map(m => m.ProjectName).filter(Boolean))).map(proj => (
+                        <option key={proj} value={proj}>{proj}</option>
+                     ))}
+                  </select>
+               </div>
+               <div style={{ flex: 1, minWidth: '200px' }}>
+                  <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Timeframe Interval</label>
+                  <select 
+                     className="glass-input" 
+                     style={{ width: '100%', padding: '0.8rem' }} 
+                     value={matrixTimeframe} 
+                     onChange={e => setMatrixTimeframe(e.target.value)}
+                  >
+                     <option value="Today">Daily Matrix</option>
+                     <option value="This Month">Monthly Matrix</option>
+                     <option value="This Year">Yearly Matrix</option>
+                     <option value="Custom Range">Custom Bounds</option>
+                  </select>
+               </div>
+               {matrixTimeframe === 'Custom Range' && (
+                  <>
+                     <div style={{ flex: 1, minWidth: '150px' }}>
+                        <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>Start Date</label>
+                        <input 
+                           type="date"
+                           className="glass-input"
+                           style={{ width: '100%', padding: '0.8rem' }}
+                           value={matrixCustomStart}
+                           onChange={e => setMatrixCustomStart(e.target.value)}
+                        />
+                     </div>
+                     <div style={{ flex: 1, minWidth: '150px' }}>
+                        <label style={{ fontSize: '0.8rem', opacity: 0.6, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '0.4rem', display: 'block', fontWeight: 'bold' }}>End Date</label>
+                        <input 
+                           type="date"
+                           className="glass-input"
+                           style={{ width: '100%', padding: '0.8rem' }}
+                           value={matrixCustomEnd}
+                           onChange={e => setMatrixCustomEnd(e.target.value)}
+                        />
+                     </div>
+                  </>
+               )}
+            </div>
+
+            {/* Calculations & Charts Block */}
+            {(() => {
+               // Timeframe logic
+               let matrixLogs = logs.filter((log) => {
+                  if (!log.CheckInTime) return false;
+                  const checkIn = new Date(log.CheckInTime);
+                  const now = new Date();
+                  
+                  const checkInDate = new Date(checkIn.getFullYear(), checkIn.getMonth(), checkIn.getDate());
+                  const nowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+                  if (matrixTimeframe === 'Today') {
+                     return checkInDate.getTime() === nowDate.getTime();
+                  } else if (matrixTimeframe === 'This Month') {
+                     return checkIn.getMonth() === now.getMonth() && checkIn.getFullYear() === now.getFullYear();
+                  } else if (matrixTimeframe === 'This Year') {
+                     return checkIn.getFullYear() === now.getFullYear();
+                  } else if (matrixTimeframe === 'Custom Range') {
+                     if (!matrixCustomStart || !matrixCustomEnd) return true;
+                     const start = new Date(matrixCustomStart);
+                     const end = new Date(matrixCustomEnd);
+                     end.setHours(23, 59, 59);
+                     return checkIn >= start && checkIn <= end;
+                  }
+                  return true;
+               });
+
+               // Project Stats Object
+               const projectStats: { [key: string]: { employees: number; checkIns: number; hours: number } } = {};
+               
+               const uniqueProjs = Array.from(new Set(teamMembers.map(m => m.ProjectName).filter(Boolean)));
+               uniqueProjs.forEach(proj => {
+                  projectStats[proj] = { employees: 0, checkIns: 0, hours: 0 };
+               });
+
+               // Populate values
+               teamMembers.forEach(m => {
+                  if (m.ProjectName) {
+                     if (!projectStats[m.ProjectName]) {
+                        projectStats[m.ProjectName] = { employees: 0, checkIns: 0, hours: 0 };
+                     }
+                     projectStats[m.ProjectName].employees += 1;
+                  }
+               });
+
+               matrixLogs.forEach(log => {
+                  const matchedUser = teamMembers.find(m => m.UserEmail?.toLowerCase().trim() === log.UserEmail?.toLowerCase().trim());
+                  const proj = matchedUser?.ProjectName || 'Unassigned';
+                  if (proj !== 'Unassigned') {
+                     if (!projectStats[proj]) {
+                        projectStats[proj] = { employees: 0, checkIns: 0, hours: 0 };
+                     }
+                     projectStats[proj].checkIns += 1;
+                     
+                     if (log.CheckInTime && log.CheckOutTime) {
+                        const duration = (new Date(log.CheckOutTime).getTime() - new Date(log.CheckInTime).getTime()) / 36e5;
+                        projectStats[proj].hours += duration;
+                     }
+                  }
+               });
+
+               const chartDataMatrix = Object.keys(projectStats).map(proj => ({
+                  name: proj,
+                  Employees: projectStats[proj].employees,
+                  CheckIns: projectStats[proj].checkIns,
+                  Hours: Number(projectStats[proj].hours.toFixed(1))
+               }));
+
+               // Filter team members displayed in the matrix alignment list
+               const displayedTeam = matrixProjectFilter === 'All' 
+                  ? teamMembers 
+                  : teamMembers.filter(m => m.ProjectName === matrixProjectFilter);
+
+               return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                     
+                     {/* Summary metrics widgets */}
+                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.25rem' }}>
+                        <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                           <h4 style={{ opacity: 0.7, margin: 0, fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Active Projects</h4>
+                           <h2 style={{ fontSize: '2.5rem', color: 'var(--primary-hover)', margin: '0.5rem 0' }}>{uniqueProjs.length}</h2>
+                           <p style={{ fontSize: '0.75rem', opacity: 0.5, margin: 0 }}>Streams currently defined</p>
+                        </div>
+                        <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                           <h4 style={{ opacity: 0.7, margin: 0, fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Aligned Employees</h4>
+                           <h2 style={{ fontSize: '2.5rem', color: '#10b981', margin: '0.5rem 0' }}>{teamMembers.filter(m => m.ProjectName).length} / {teamMembers.length}</h2>
+                           <p style={{ fontSize: '0.75rem', opacity: 0.5, margin: 0 }}>Assigned resources ratio</p>
+                        </div>
+                        <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                           <h4 style={{ opacity: 0.7, margin: 0, fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Interval Log Volume</h4>
+                           <h2 style={{ fontSize: '2.5rem', color: '#3b82f6', margin: '0.5rem 0' }}>{matrixLogs.length}</h2>
+                           <p style={{ fontSize: '0.75rem', opacity: 0.5, margin: 0 }}>Check-ins in selected timeframe</p>
+                        </div>
+                     </div>
+
+                     {/* Two Column Layout: Charts + Form (Left), Alignment Matrix list (Right) */}
+                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '2rem', alignItems: 'start' }}>
+                        
+                        {/* LEFT COLUMN: Visual Metrics & Entry Form */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                           
+                           {/* Recharts Allocation & Performance Chart */}
+                           <div className="glass-panel" style={{ padding: '1.5rem' }}>
+                              <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem', fontWeight: 600 }}>Project Volumetrics & Resource Index</h3>
+                              <div style={{ height: '260px', width: '100%' }}>
+                                 <ResponsiveContainer>
+                                    <BarChart data={chartDataMatrix}>
+                                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                                       <XAxis dataKey="name" stroke="#9ca3af" fontSize={11} />
+                                       <YAxis stroke="#9ca3af" fontSize={11} />
+                                       <Tooltip contentStyle={{ background: 'rgba(11, 15, 25, 0.9)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', borderRadius: '8px' }} />
+                                       <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
+                                       <Bar dataKey="Employees" fill="#a855f7" name="Aligned Staff" radius={[4, 4, 0, 0]} />
+                                       <Bar dataKey="CheckIns" fill="#3b82f6" name="Check-ins (Interval)" radius={[4, 4, 0, 0]} />
+                                    </BarChart>
+                                 </ResponsiveContainer>
+                              </div>
+                           </div>
+
+                           {/* Entry Form: Align Employee to Project */}
+                           <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                              <h3 style={{ margin: '0 0 1rem 0', fontSize: '1.1rem', color: 'var(--primary-hover)', fontWeight: 700 }}>Align Employee to Project</h3>
+                              <form onSubmit={handleAssignProject} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                 
+                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                                    <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 'bold' }}>Choose Employee</label>
+                                    <select 
+                                       className="glass-input"
+                                       value={matrixEmployeeEmail}
+                                       onChange={e => setMatrixEmployeeEmail(e.target.value)}
+                                       style={{ width: '100%', padding: '0.75rem', color: 'white' }}
+                                    >
+                                       <option value="" style={{ background: '#111827' }}>Select resource...</option>
+                                       {teamMembers.map(m => (
+                                          <option key={m.UserEmail} value={m.UserEmail} style={{ background: '#111827' }}>
+                                             {m.Title || m.UserEmail} ({m.ProjectName || 'Unassigned'})
+                                          </option>
+                                       ))}
+                                    </select>
+                                 </div>
+
+                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                                    <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 'bold' }}>Project Stream Name</label>
+                                    <input 
+                                       type="text"
+                                       className="glass-input"
+                                       placeholder="e.g. Google Workspace, Maps API..."
+                                       value={matrixProjectName}
+                                       onChange={e => setMatrixProjectName(e.target.value)}
+                                       style={{ width: '100%', padding: '0.75rem' }}
+                                    />
+                                    {/* Existing projects list helper tags */}
+                                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.3rem' }}>
+                                       {uniqueProjs.map(proj => (
+                                          <span 
+                                             key={proj}
+                                             onClick={() => setMatrixProjectName(proj)}
+                                             style={{
+                                                fontSize: '0.65rem',
+                                                background: 'rgba(255,255,255,0.05)',
+                                                border: '1px solid rgba(255,255,255,0.1)',
+                                                padding: '0.15rem 0.4rem',
+                                                borderRadius: '4px',
+                                                cursor: 'pointer',
+                                                color: '#d1d5db',
+                                                transition: 'all 0.2s'
+                                             }}
+                                             onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(168,85,247,0.5)'; e.currentTarget.style.color = '#c084fc'; }}
+                                             onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'; e.currentTarget.style.color = '#d1d5db'; }}
+                                          >
+                                             {proj}
+                                          </span>
+                                       ))}
+                                    </div>
+                                 </div>
+
+                                 {matrixFormError && <p style={{ color: 'var(--danger-color)', margin: 0, fontSize: '0.8rem' }}>⚠️ {matrixFormError}</p>}
+                                 {matrixFormMessage && <p style={{ color: 'var(--success-color)', margin: 0, fontSize: '0.8rem', fontWeight: 600 }}>✅ {matrixFormMessage}</p>}
+
+                                 <button 
+                                    type="submit"
+                                    disabled={matrixFormSubmitting}
+                                    className="glass-btn success"
+                                    style={{
+                                       padding: '0.8rem',
+                                       borderRadius: '10px',
+                                       fontWeight: 'bold',
+                                       marginTop: '0.5rem',
+                                       background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                       boxShadow: '0 4px 15px rgba(16,185,129,0.2)'
+                                    }}
+                                 >
+                                    {matrixFormSubmitting ? 'Saving alignment...' : 'Apply Project Alignment'}
+                                 </button>
+
+                              </form>
+                           </div>
+
+                        </div>
+
+                        {/* RIGHT COLUMN: Interactive Project Matrix List */}
+                        <div className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
+                           <div>
+                              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Employee Stream Alignments ({displayedTeam.length})</h3>
+                              <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Interactive matrix showing current alignment, interval check-ins volume, and project coverage details.</p>
+                           </div>
+                           
+                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '680px', overflowY: 'auto', paddingRight: '4px' }}>
+                              {displayedTeam.map(member => {
+                                 // Calculate log counts in timeframe for this specific member
+                                 const memberLogsCount = matrixLogs.filter(l => l.UserEmail?.toLowerCase().trim() === member.UserEmail?.toLowerCase().trim()).length;
+                                 
+                                 return (
+                                    <div 
+                                       key={member.UserEmail}
+                                       style={{
+                                          display: 'flex',
+                                          justifyContent: 'space-between',
+                                          alignItems: 'center',
+                                          background: 'rgba(255, 255, 255, 0.02)',
+                                          padding: '1rem',
+                                          borderRadius: '12px',
+                                          border: '1px solid rgba(255,255,255,0.04)',
+                                          transition: 'all 0.2s'
+                                       }}
+                                       onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)'; }}
+                                       onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.02)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'; }}
+                                    >
+                                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                                          <span style={{ fontWeight: 700, color: 'white', fontSize: '0.9rem' }}>{member.Title || member.UserEmail}</span>
+                                          <span style={{ fontSize: '0.75rem', color: '#9ca3af' }}>{member.UserEmail}</span>
+                                          <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginTop: '0.2rem' }}>
+                                             <span style={{ fontSize: '0.65rem', color: '#6b7280' }}>Shift:</span>
+                                             <span style={{ fontSize: '0.7rem', color: '#d1d5db', background: 'rgba(255,255,255,0.05)', padding: '0.1rem 0.35rem', borderRadius: '4px' }}>{member.Shift || 'N/A'}</span>
+                                          </div>
+                                       </div>
+
+                                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.4rem' }}>
+                                          {member.ProjectName ? (
+                                             <span 
+                                                style={{
+                                                   fontSize: '0.75rem',
+                                                   fontWeight: 'bold',
+                                                   color: '#c084fc',
+                                                   background: 'rgba(168, 85, 247, 0.1)',
+                                                   border: '1px solid rgba(168, 85, 247, 0.25)',
+                                                   padding: '0.2rem 0.6rem',
+                                                   borderRadius: '8px',
+                                                   textTransform: 'uppercase',
+                                                   letterSpacing: '0.02em'
+                                                }}
+                                             >
+                                                {member.ProjectName}
+                                             </span>
+                                          ) : (
+                                             <span 
+                                                style={{
+                                                   fontSize: '0.75rem',
+                                                   fontWeight: 'bold',
+                                                   color: '#f97316',
+                                                   background: 'rgba(249, 115, 22, 0.1)',
+                                                   border: '1px solid rgba(249, 115, 22, 0.25)',
+                                                   padding: '0.2rem 0.6rem',
+                                                   borderRadius: '8px',
+                                                   textTransform: 'uppercase',
+                                                   letterSpacing: '0.02em'
+                                                }}
+                                             >
+                                                Unassigned
+                                             </span>
+                                          )}
+                                          
+                                          <span style={{ fontSize: '0.7rem', color: '#9ca3af', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                             <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: memberLogsCount > 0 ? '#34d399' : '#6b7280', display: 'inline-block' }} />
+                                             {memberLogsCount} Check-ins
+                                          </span>
+                                       </div>
+                                    </div>
+                                 );
+                              })}
+                              {displayedTeam.length === 0 && (
+                                 <p style={{ textAlign: 'center', opacity: 0.5, padding: '3rem 0', fontSize: '0.85rem' }}>No employees found under this project filter.</p>
+                              )}
+                           </div>
+                        </div>
+
+                     </div>
+
+                  </div>
+               );
+            })()}
+         </div>
+      )}
 
       {/* TAB 2: V2 PROJECT & TEAM BOARD */}
       {activeTab === 'projects' && (

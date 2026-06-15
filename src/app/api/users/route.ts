@@ -94,6 +94,8 @@ export async function PUT(request: Request) {
        updateDoc = { ShiftChangeRequest: null };
     } else if (type === 'MANAGER_ASSIGN_SHIFT') {
        updateDoc = { Shift: payload.Shift };
+    } else if (type === 'MANAGER_ASSIGN_PROJECT') {
+       updateDoc = { ProjectName: payload.ProjectName };
     }
 
     // Mathematically trigger the database mutation exclusively firing if payload logic triggered
