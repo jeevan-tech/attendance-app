@@ -8,15 +8,16 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const agentId = searchParams.get('agentId'); // employee email
 
-    if (!agentId) {
-      return NextResponse.json({ success: false, message: 'Missing agentId parameter' }, { status: 400 });
-    }
-
     const client = await clientPromise;
     const db = client.db('attendance');
 
+    let query = {};
+    if (agentId && agentId !== 'All') {
+      query = { assigned_agent_id: agentId.toLowerCase().trim() };
+    }
+
     const tickets = await db.collection('Support_Tickets')
-      .find({ assigned_agent_id: agentId.toLowerCase().trim() })
+      .find(query)
       .sort({ created_at: -1 })
       .toArray();
 
@@ -30,7 +31,17 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { assigned_agent_id, product_sector, type = 'YAQ', custom_category, status = 'Active' } = body;
+    const { 
+      assigned_agent_id, 
+      agent_name,
+      product_sector, 
+      type = 'YAQ', 
+      custom_category, 
+      action_taken = 'Handled by PC (Resolved)',
+      count = 1,
+      note = '',
+      status = 'Active' 
+    } = body;
 
     if (!assigned_agent_id || !product_sector || !custom_category) {
       return NextResponse.json({ success: false, message: 'Missing required ticket fields' }, { status: 400 });
@@ -45,9 +56,13 @@ export async function POST(request: Request) {
     const newTicket = {
       ticket_id: ticketId,
       assigned_agent_id: assigned_agent_id.toLowerCase().trim(),
+      agent_name: agent_name || 'Agent',
       product_sector,
       type,
       custom_category,
+      action_taken,
+      count: Number(count) || 1,
+      note,
       status,
       created_at: new Date().toISOString()
     };

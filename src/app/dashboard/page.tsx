@@ -145,6 +145,10 @@ export default function Dashboard() {
   const [tickets, setTickets] = useState<any[]>([]);
   const [selectedProduct, setSelectedProduct] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [ticketType, setTicketType] = useState<'YAQ' | 'Bug'>('YAQ');
+  const [ticketAction, setTicketAction] = useState('Handled by PC (Resolved)');
+  const [ticketCount, setTicketCount] = useState<number>(1);
+  const [ticketNote, setTicketNote] = useState('');
   const [ticketSubmitting, setTicketSubmitting] = useState(false);
   const [ticketMessage, setTicketMessage] = useState('');
   const [ticketError, setTicketError] = useState('');
@@ -200,18 +204,21 @@ export default function Dashboard() {
     }
   };
 
-  const fetchTaxonomy = async () => {
+  const fetchTaxonomy = async (userProject?: string) => {
     try {
       const res = await fetch('/api/forge/create');
       const data = await res.json();
       if (data.success && data.taxonomy) {
+        const dbProducts = data.taxonomy.custom_products || [];
+        const finalProducts = [...dbProducts];
+        if (userProject && !finalProducts.includes(userProject)) {
+          finalProducts.push(userProject);
+        }
         setTaxonomy({
-          products: data.taxonomy.custom_products || [],
+          products: finalProducts,
           categories: data.taxonomy.custom_categories || []
         });
-        if (data.taxonomy.custom_products?.length > 0) {
-          setSelectedProduct(data.taxonomy.custom_products[0]);
-        }
+        setSelectedProduct(userProject || finalProducts[0] || '');
       }
     } catch (e) {
       console.error('Failed to fetch taxonomy:', e);
@@ -249,6 +256,31 @@ export default function Dashboard() {
     }
   };
 
+  const handleCreateProduct = async (newProj: string) => {
+    try {
+      const res = await fetch('/api/forge/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'product', value: newProj })
+      });
+      const data = await res.json();
+      if (data.success && data.taxonomy) {
+        // Append user project if needed
+        const dbProducts = data.taxonomy.custom_products || [];
+        const finalProducts = [...dbProducts];
+        if (user?.ProjectName && !finalProducts.includes(user.ProjectName)) {
+          finalProducts.push(user.ProjectName);
+        }
+        setTaxonomy({
+          products: finalProducts,
+          categories: data.taxonomy.custom_categories || []
+        });
+      }
+    } catch (e) {
+      console.error('Failed to create product:', e);
+    }
+  };
+
   const handleSubmitTicket = async () => {
     if (!selectedProduct || !selectedCategory) {
       setTicketError('Please select both product sector and category.');
@@ -263,15 +295,22 @@ export default function Dashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           assigned_agent_id: user.Email,
+          agent_name: user.Name,
           product_sector: selectedProduct,
-          custom_category: selectedCategory
+          custom_category: selectedCategory,
+          type: ticketType,
+          action_taken: ticketAction,
+          count: ticketCount,
+          note: ticketNote
         })
       });
       const data = await res.json();
       if (data.success) {
-        setTicketMessage(`Ticket ${data.ticket.ticket_id} submitted successfully!`);
+        setTicketMessage(`Ticket ${data.ticket.ticket_id} logged successfully!`);
         setTickets(prev => [data.ticket, ...prev]);
         setSelectedCategory('');
+        setTicketCount(1);
+        setTicketNote('');
       } else {
         setTicketError(data.message || 'Failed to submit ticket.');
       }
@@ -313,7 +352,7 @@ export default function Dashboard() {
       // Load non-blocking data asynchronously in the background
       fetchV2Data(parsed.Email);
       fetchIp();
-      fetchTaxonomy();
+      fetchTaxonomy(parsed.ProjectName);
       fetchTickets(parsed.Email);
     };
     loadCriticalData();
@@ -1067,25 +1106,22 @@ export default function Dashboard() {
 
           {/* CARD 8: Support Tickets & YAQ Desk (ONLY VISIBLE FOR JEEVAN) */}
           {isJeevan && (
-            <GlassCard title="Support Operations & YAQ Desk" className="bento-col-12" style={{ marginTop: '1.5rem' }}>
+            <GlassCard title="Support Operations & YAQ Desk" className="bento-col-12" style={{ marginTop: '1.5rem', overflow: 'visible' }}>
                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '2rem' }}>
                   
                   {/* Left Panel: Form to submit YAQ */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                     <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--primary-hover)', fontWeight: 600 }}>Create New YAQ Ticket</h4>
+                     <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--primary-hover)', fontWeight: 600 }}>Create New YAQ / Bug Ticket</h4>
                      
                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                        <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Product Sector</label>
-                        <select 
-                           className="glass-input" 
-                           value={selectedProduct} 
-                           onChange={e => setSelectedProduct(e.target.value)}
-                           style={{ padding: '0.5rem 0.8rem', fontSize: '0.85rem', color: 'white' }}
-                        >
-                           {taxonomy.products.map((p, idx) => (
-                              <option key={idx} value={p} style={{ background: '#111827', color: 'white' }}>{p}</option>
-                           ))}
-                        </select>
+                        <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Product Sector / Project</label>
+                        <HolographicDropdown 
+                           options={taxonomy.products}
+                           selected={selectedProduct}
+                           onChange={setSelectedProduct}
+                           onCreateOption={handleCreateProduct}
+                           placeholder="Select or type project..."
+                        />
                      </div>
 
                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -1099,6 +1135,85 @@ export default function Dashboard() {
                         />
                      </div>
 
+                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Ticket Type</label>
+                        <div style={{ display: 'flex', background: 'rgba(0, 0, 0, 0.2)', padding: '4px', borderRadius: '8px', gap: '4px' }}>
+                           <button 
+                              type="button"
+                              onClick={() => setTicketType('YAQ')}
+                              className="glass-btn"
+                              style={{ 
+                                 flex: 1, 
+                                 padding: '0.4rem', 
+                                 background: ticketType === 'YAQ' ? 'var(--primary-hover)' : 'transparent',
+                                 color: 'white',
+                                 border: 'none',
+                                 borderRadius: '6px',
+                                 fontSize: '0.8rem',
+                                 fontWeight: 600,
+                                 cursor: 'pointer'
+                              }}
+                           >
+                              YAQ
+                           </button>
+                           <button 
+                              type="button"
+                              onClick={() => setTicketType('Bug')}
+                              className="glass-btn"
+                              style={{ 
+                                 flex: 1, 
+                                 padding: '0.4rem', 
+                                 background: ticketType === 'Bug' ? 'var(--primary-hover)' : 'transparent',
+                                 color: 'white',
+                                 border: 'none',
+                                 borderRadius: '6px',
+                                 fontSize: '0.8rem',
+                                 fontWeight: 600,
+                                 cursor: 'pointer'
+                              }}
+                           >
+                              Bug
+                           </button>
+                        </div>
+                     </div>
+
+                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Volume Completed (EOD)</label>
+                        <input 
+                           type="number"
+                           className="glass-input"
+                           min={1}
+                           value={ticketCount}
+                           onChange={e => setTicketCount(parseInt(e.target.value) || 1)}
+                           style={{ padding: '0.5rem 0.8rem', fontSize: '0.85rem', color: 'white' }}
+                        />
+                     </div>
+
+                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Action Taken</label>
+                        <select 
+                           className="glass-input"
+                           value={ticketAction}
+                           onChange={e => setTicketAction(e.target.value)}
+                           style={{ padding: '0.5rem 0.8rem', fontSize: '0.85rem', color: 'white' }}
+                        >
+                           <option value="Handled by PC (Resolved)" style={{ background: '#111827' }}>Handled by PC (Resolved)</option>
+                           <option value="Escalated to Dev" style={{ background: '#111827' }}>Escalated to Dev</option>
+                           <option value="Routed to Dev Team" style={{ background: '#111827' }}>Routed to Dev Team</option>
+                        </select>
+                     </div>
+
+                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <label style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Notes / Comments</label>
+                        <textarea 
+                           className="glass-input"
+                           placeholder="Describe specific details..."
+                           value={ticketNote}
+                           onChange={e => setTicketNote(e.target.value)}
+                           style={{ padding: '0.5rem 0.8rem', fontSize: '0.85rem', color: 'white', minHeight: '60px', resize: 'vertical' }}
+                        />
+                     </div>
+
                      {ticketError && <p style={{ color: 'var(--danger-color)', margin: 0, fontSize: '0.8rem' }}>{ticketError}</p>}
                      {ticketMessage && <p style={{ color: 'var(--success-color)', margin: 0, fontSize: '0.8rem', fontWeight: 600 }}>{ticketMessage}</p>}
 
@@ -1108,40 +1223,50 @@ export default function Dashboard() {
                         className="glass-btn success"
                         style={{ padding: '0.6rem', fontSize: '0.85rem', borderRadius: '10px', marginTop: '0.5rem' }}
                      >
-                        {ticketSubmitting ? 'Submitting YAQ...' : 'Submit Support Ticket'}
+                        {ticketSubmitting ? 'Logging...' : 'Log Support Entry'}
                      </button>
                   </div>
 
                   {/* Right Panel: Active Tickets List */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                     <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--primary-hover)', fontWeight: 600 }}>Active Support Tickets</h4>
-                     <div style={{ flex: 1, overflowY: 'auto', maxHeight: '280px', display: 'flex', flexDirection: 'column', gap: '0.65rem', paddingRight: '4px' }}>
+                     <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--primary-hover)', fontWeight: 600 }}>Active Support Entries</h4>
+                     <div style={{ flex: 1, overflowY: 'auto', maxHeight: '480px', display: 'flex', flexDirection: 'column', gap: '0.65rem', paddingRight: '4px' }}>
                         {tickets.map(t => (
-                           <div key={t.ticket_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255, 255, 255, 0.02)', padding: '0.75rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                              <div>
+                           <div key={t.ticket_id} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', background: 'rgba(255, 255, 255, 0.02)', padding: '0.75rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.04)' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                     <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'white', fontFamily: 'monospace' }}>{t.ticket_id}</span>
-                                    <span style={{ fontSize: '0.65rem', background: 'rgba(168, 85, 247, 0.1)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.2)', padding: '0.1rem 0.35rem', borderRadius: '4px', textTransform: 'uppercase', fontWeight: 600 }}>{t.type}</span>
+                                    <span style={{ fontSize: '0.65rem', background: t.type === 'Bug' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(168, 85, 247, 0.1)', color: t.type === 'Bug' ? '#f87171' : '#c084fc', border: `1px solid ${t.type === 'Bug' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(168, 85, 247, 0.2)'}`, padding: '0.1rem 0.35rem', borderRadius: '4px', textTransform: 'uppercase', fontWeight: 600 }}>{t.type}</span>
                                  </div>
-                                 <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#d1d5db' }}>
-                                    <strong>{t.product_sector}</strong>: {t.custom_category}
-                                 </p>
-                              </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
-                                 <span style={{ fontSize: '0.65rem', color: '#34d399', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#34d399', display: 'inline-block' }} />
-                                    {t.status}
-                                 </span>
                                  <span style={{ fontSize: '0.6rem', color: '#6b7280' }}>
                                     {new Date(t.created_at).toLocaleDateString()}
                                  </span>
                               </div>
+                              
+                              <p style={{ margin: 0, fontSize: '0.75rem', color: '#d1d5db' }}>
+                                 <strong>{t.product_sector}</strong>: {t.custom_category}
+                              </p>
+
+                              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', fontSize: '0.65rem' }}>
+                                 <span style={{ color: '#c084fc', background: 'rgba(168,85,247,0.05)', padding: '0.1rem 0.35rem', borderRadius: '4px', border: '1px solid rgba(168,85,247,0.1)' }}>
+                                    Action: {t.action_taken || 'Handled by PC (Resolved)'}
+                                 </span>
+                                 <span style={{ color: '#60a5fa', background: 'rgba(96,165,250,0.05)', padding: '0.1rem 0.35rem', borderRadius: '4px', border: '1px solid rgba(96,165,250,0.1)' }}>
+                                    Volume: {t.count || 1}
+                                 </span>
+                              </div>
+
+                              {t.note && (
+                                 <p style={{ margin: '0.1rem 0 0 0', fontSize: '0.7rem', color: '#9ca3af', fontStyle: 'italic' }}>
+                                    Note: "{t.note}"
+                                 </p>
+                              )}
                            </div>
                         ))}
                         {tickets.length === 0 && (
-                           <p style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem', fontSize: '0.8rem' }}>No active tickets submitted.</p>
+                           <p style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem', fontSize: '0.8rem' }}>No support entries logged.</p>
                         )}
-                     </div>
+                      </div>
                   </div>
 
                </div>
