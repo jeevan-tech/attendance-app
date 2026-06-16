@@ -9,6 +9,8 @@ interface HolographicDropdownProps {
   onChange: (value: string) => void;
   onCreateOption?: (value: string) => Promise<void>;
   placeholder?: string;
+  searchPlaceholder?: string;
+  createLabel?: string;
 }
 
 export default function HolographicDropdown({
@@ -16,7 +18,9 @@ export default function HolographicDropdown({
   selected,
   onChange,
   onCreateOption,
-  placeholder = "Select category..."
+  placeholder = "Select category...",
+  searchPlaceholder = "Search or add category...",
+  createLabel = "Create category"
 }: HolographicDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,7 +60,7 @@ export default function HolographicDropdown({
   };
 
   return (
-    <div ref={dropdownRef} style={{ position: 'relative', width: '100%', zIndex: 30 }}>
+    <div ref={dropdownRef} style={{ position: 'relative', width: '100%', zIndex: isOpen ? 50 : 30 }}>
       {/* Dropdown Trigger Button */}
       <button
         type="button"
@@ -129,7 +133,7 @@ export default function HolographicDropdown({
               <Search className="w-3.5 h-3.5 text-gray-500" />
               <input
                 type="text"
-                placeholder="Search or add category..."
+                placeholder={searchPlaceholder}
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 style={{
@@ -208,7 +212,7 @@ export default function HolographicDropdown({
                   }}
                 >
                   <Plus className="w-3.5 h-3.5 text-purple-400" />
-                  <span>Create category: "{searchQuery.trim()}"</span>
+                  <span>{createLabel}: "{searchQuery.trim()}"</span>
                 </div>
               )}
             </div>
