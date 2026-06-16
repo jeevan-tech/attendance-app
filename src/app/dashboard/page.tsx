@@ -1121,6 +1121,8 @@ export default function Dashboard() {
                            onChange={setSelectedProduct}
                            onCreateOption={handleCreateProduct}
                            placeholder="Select or type project..."
+                           searchPlaceholder="Search or add project..."
+                           createLabel="Create project"
                         />
                      </div>
 
@@ -1132,6 +1134,8 @@ export default function Dashboard() {
                            onChange={setSelectedCategory}
                            onCreateOption={handleCreateCategory}
                            placeholder="Select or type category..."
+                           searchPlaceholder="Search or add category..."
+                           createLabel="Create category"
                         />
                      </div>
 
