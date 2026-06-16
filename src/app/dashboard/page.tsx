@@ -168,6 +168,7 @@ export default function Dashboard() {
           Email: data.user.UserEmail,
           IsManager: prev?.IsManager
         }));
+        fetchTaxonomy(data.user.ProjectName, data.user.ManagerEmail);
       }
     } catch (e) { console.error(e); }
   };
@@ -204,16 +205,43 @@ export default function Dashboard() {
     }
   };
 
-  const fetchTaxonomy = async (userProject?: string) => {
+  const fetchTaxonomy = async (userProject?: string, managerEmail?: string) => {
     try {
       const res = await fetch('/api/forge/create');
       const data = await res.json();
       if (data.success && data.taxonomy) {
-        const dbProducts = data.taxonomy.custom_products || [];
-        const finalProducts = [...dbProducts];
-        if (userProject && !finalProducts.includes(userProject)) {
+        const finalProducts: string[] = [];
+        
+        // 1. Add user's assigned project first
+        if (userProject) {
           finalProducts.push(userProject);
         }
+
+        // 2. Fetch manager's projects if managerEmail is provided
+        if (managerEmail) {
+          try {
+            const mgrRes = await fetch(`/api/users?managerEmail=${encodeURIComponent(managerEmail)}`);
+            const mgrData = await mgrRes.json();
+            if (mgrData.success && Array.isArray(mgrData.users)) {
+              mgrData.users.forEach((u: any) => {
+                if (u.ProjectName && !finalProducts.includes(u.ProjectName)) {
+                  finalProducts.push(u.ProjectName);
+                }
+              });
+            }
+          } catch (mgrErr) {
+            console.error('Failed to fetch manager team projects:', mgrErr);
+          }
+        }
+
+        // 3. Fallback/append dynamic taxonomy products from DB
+        const dbProducts = data.taxonomy.custom_products || [];
+        dbProducts.forEach((p: string) => {
+          if (!finalProducts.includes(p)) {
+            finalProducts.push(p);
+          }
+        });
+
         setTaxonomy({
           products: finalProducts,
           categories: data.taxonomy.custom_categories || []
@@ -352,7 +380,7 @@ export default function Dashboard() {
       // Load non-blocking data asynchronously in the background
       fetchV2Data(parsed.Email);
       fetchIp();
-      fetchTaxonomy(parsed.ProjectName);
+      fetchTaxonomy(parsed.ProjectName, parsed.ManagerEmail);
       fetchTickets(parsed.Email);
     };
     loadCriticalData();
