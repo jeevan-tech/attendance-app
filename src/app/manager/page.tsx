@@ -8,6 +8,7 @@ export default function ManagerDashboard() {
   const [user, setUser] = useState<any>(null);
   const [logs, setLogs] = useState<any[]>([]);
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<any[]>([]);
   
   // V2 Specific State Architectures
   const [tasks, setTasks] = useState<any[]>([]);
@@ -165,12 +166,13 @@ export default function ManagerDashboard() {
   const fetchData = async (managerEmail: string) => {
     try {
       // Parallelize extreme network load natively querying PostgreSQL tables simultaneously
-      const [resLogs, resUsers, resTasks, resQna, resInsights] = await Promise.all([
+      const [resLogs, resUsers, resTasks, resQna, resInsights, resTickets] = await Promise.all([
          fetch(`/api/logs?managerEmail=${encodeURIComponent(managerEmail)}`),
          fetch(`/api/users?managerEmail=${encodeURIComponent(managerEmail)}`),
          fetch(`/api/tasks?email=${encodeURIComponent(managerEmail)}&isManager=true`),
          fetch(`/api/qna`),
-         fetch(`/api/analytics`)
+         fetch(`/api/analytics`),
+         fetch(`/api/support/tickets?agentId=All`)
       ]);
 
       const dataLogs = await resLogs.json();
@@ -178,12 +180,14 @@ export default function ManagerDashboard() {
       const dataTasks = await resTasks.json();
       const dataQna = await resQna.json();
       const dataInsights = await resInsights.json();
+      const dataTickets = await resTickets.json();
 
       if (dataLogs.success) setLogs(dataLogs.logs);
       if (dataUsers.success) setTeamMembers(dataUsers.users);
       if (dataTasks.success) setTasks(dataTasks.tasks);
       if (dataQna.success) setQnaThreads(dataQna.messages);
       if (dataInsights && dataInsights.success) setInsights(dataInsights.analytics || []);
+      if (dataTickets.success) setTickets(dataTickets.tickets || []);
       
     } finally {
       setLoading(false);
@@ -1572,29 +1576,34 @@ export default function ManagerDashboard() {
 
             {/* Calculations & Charts Block */}
             {(() => {
-               // Timeframe logic
-               let matrixLogs = logs.filter((log) => {
-                  if (!log.CheckInTime) return false;
-                  const checkIn = new Date(log.CheckInTime);
+               // Timeframe logic helper
+               const isWithinMatrixTimeframe = (dateStr: string) => {
+                  if (!dateStr) return false;
+                  const date = new Date(dateStr);
                   const now = new Date();
                   
-                  const checkInDate = new Date(checkIn.getFullYear(), checkIn.getMonth(), checkIn.getDate());
+                  const dateDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
                   const nowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
                   if (matrixTimeframe === 'Today') {
-                     return checkInDate.getTime() === nowDate.getTime();
+                     return dateDate.getTime() === nowDate.getTime();
                   } else if (matrixTimeframe === 'This Month') {
-                     return checkIn.getMonth() === now.getMonth() && checkIn.getFullYear() === now.getFullYear();
+                     return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
                   } else if (matrixTimeframe === 'This Year') {
-                     return checkIn.getFullYear() === now.getFullYear();
+                     return date.getFullYear() === now.getFullYear();
                   } else if (matrixTimeframe === 'Custom Range') {
                      if (!matrixCustomStart || !matrixCustomEnd) return true;
                      const start = new Date(matrixCustomStart);
                      const end = new Date(matrixCustomEnd);
                      end.setHours(23, 59, 59);
-                     return checkIn >= start && checkIn <= end;
+                     return date >= start && date <= end;
                   }
                   return true;
+               };
+
+               let matrixLogs = logs.filter((log) => {
+                  if (!log.CheckInTime) return false;
+                  return isWithinMatrixTimeframe(log.CheckInTime);
                });
 
                // Project Stats Object
@@ -1642,6 +1651,147 @@ export default function ManagerDashboard() {
                const displayedTeam = matrixProjectFilter === 'All' 
                   ? teamMembers 
                   : teamMembers.filter(m => m.ProjectName === matrixProjectFilter);
+
+               // 1. Filter tickets by project and timeframe
+               const filteredTickets = tickets.filter(ticket => {
+                  const matchTime = isWithinMatrixTimeframe(ticket.created_at);
+                  const matchProj = matrixProjectFilter === 'All' || 
+                                    ticket.product_sector?.toLowerCase().trim() === matrixProjectFilter.toLowerCase().trim();
+                  return matchTime && matchProj;
+               });
+
+               // 2. Build Employee Volume Matrix rows
+               const employeeVolumeMap: { 
+                  [email: string]: { 
+                     name: string; 
+                     email: string; 
+                     project: string; 
+                     bugs: number; 
+                     yaqs: number; 
+                     total: number; 
+                     lastActive: string 
+                  } 
+               } = {};
+
+               // Initialize with displayedTeam so all filtered team members appear
+               displayedTeam.forEach(member => {
+                  const email = member.UserEmail.toLowerCase().trim();
+                  employeeVolumeMap[email] = {
+                     name: member.Title || member.Name || member.UserEmail,
+                     email: member.UserEmail,
+                     project: member.ProjectName || 'Unassigned',
+                     bugs: 0,
+                     yaqs: 0,
+                     total: 0,
+                     lastActive: 'N/A'
+                  };
+               });
+
+               // Aggregate counts from filteredTickets
+               filteredTickets.forEach(ticket => {
+                  const email = ticket.assigned_agent_id?.toLowerCase().trim();
+                  if (!email) return;
+                  if (!employeeVolumeMap[email]) {
+                     employeeVolumeMap[email] = {
+                        name: ticket.agent_name || ticket.assigned_agent_id,
+                        email: ticket.assigned_agent_id,
+                        project: ticket.product_sector || 'Unassigned',
+                        bugs: 0,
+                        yaqs: 0,
+                        total: 0,
+                        lastActive: 'N/A'
+                     };
+                  }
+                  
+                  const countVal = Number(ticket.count) || 1;
+                  if (ticket.type === 'Bug') {
+                     employeeVolumeMap[email].bugs += countVal;
+                  } else {
+                     employeeVolumeMap[email].yaqs += countVal;
+                  }
+                  employeeVolumeMap[email].total += countVal;
+                  
+                  if (ticket.created_at) {
+                     const ticketTime = new Date(ticket.created_at).getTime();
+                     const currentLast = employeeVolumeMap[email].lastActive;
+                     if (currentLast === 'N/A' || ticketTime > new Date(currentLast).getTime()) {
+                        employeeVolumeMap[email].lastActive = ticket.created_at;
+                     }
+                  }
+               });
+
+               const employeeRows = Object.values(employeeVolumeMap).sort((a, b) => b.total - a.total);
+
+               // 3. Build Category Performance rows
+               const categoryPerformanceMap: {
+                  [key: string]: {
+                     category: string;
+                     project: string;
+                     bugs: number;
+                     yaqs: number;
+                     total: number;
+                  }
+               } = {};
+
+               filteredTickets.forEach(ticket => {
+                  const category = ticket.custom_category || 'General';
+                  const project = ticket.product_sector || 'Unassigned';
+                  const key = `${category.toLowerCase().trim()}||${project.toLowerCase().trim()}`;
+                  
+                  if (!categoryPerformanceMap[key]) {
+                     categoryPerformanceMap[key] = {
+                        category,
+                        project,
+                        bugs: 0,
+                        yaqs: 0,
+                        total: 0
+                     };
+                  }
+                  
+                  const countVal = Number(ticket.count) || 1;
+                  if (ticket.type === 'Bug') {
+                     categoryPerformanceMap[key].bugs += countVal;
+                  } else {
+                     categoryPerformanceMap[key].yaqs += countVal;
+                  }
+                  categoryPerformanceMap[key].total += countVal;
+               });
+
+               const categoryRows = Object.values(categoryPerformanceMap).sort((a, b) => b.total - a.total);
+
+               // 4. Build Action Breakdown rows
+               const overallTotalVolume = filteredTickets.reduce((sum, t) => sum + (Number(t.count) || 1), 0);
+               const actionBreakdownMap: {
+                  [key: string]: {
+                     action: string;
+                     type: string;
+                     count: number;
+                     percentage: number;
+                  }
+               } = {};
+
+               filteredTickets.forEach(ticket => {
+                  const action = ticket.action_taken || 'Handled by PC (Resolved)';
+                  const type = ticket.type || 'YAQ';
+                  const key = `${action.toLowerCase().trim()}||${type.toLowerCase().trim()}`;
+                  
+                  if (!actionBreakdownMap[key]) {
+                     actionBreakdownMap[key] = {
+                        action,
+                        type,
+                        count: 0,
+                        percentage: 0
+                     };
+                  }
+                  
+                  const countVal = Number(ticket.count) || 1;
+                  actionBreakdownMap[key].count += countVal;
+               });
+
+               const actionRows = Object.values(actionBreakdownMap).map(row => {
+                  row.percentage = overallTotalVolume > 0 ? (row.count / overallTotalVolume) * 100 : 0;
+                  return row;
+               }).sort((a, b) => b.count - a.count);
 
                return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
@@ -1854,6 +2004,164 @@ export default function ManagerDashboard() {
                                  <p style={{ textAlign: 'center', opacity: 0.5, padding: '3rem 0', fontSize: '0.85rem' }}>No employees found under this project filter.</p>
                               )}
                            </div>
+                        </div>
+
+                     </div>
+
+                     {/* Operations & Volume Matrix Reporting Section */}
+                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', marginTop: '1rem' }}>
+                        
+                        {/* Employee Volume Matrix Table */}
+                        <div className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '16px', background: 'rgba(255,255,255,0.01)', boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
+                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                 <span style={{ fontSize: '1.5rem' }}>👥</span>
+                                 <div>
+                                    <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, color: 'white' }}>Employee Volume Matrix</h3>
+                                    <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Operational output (Bugs and YAQs completed EOD) per employee resource.</p>
+                                 </div>
+                              </div>
+                              <span style={{ fontSize: '0.75rem', background: 'rgba(168, 85, 247, 0.1)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.2)', padding: '0.25rem 0.6rem', borderRadius: '6px', fontWeight: 600 }}>Timeframe: {matrixTimeframe}</span>
+                           </div>
+                           <div style={{ overflowX: 'auto' }}>
+                              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                                 <thead>
+                                    <tr style={{ borderBottom: '2px solid rgba(255, 255, 255, 0.08)', color: '#9ca3af' }}>
+                                       <th style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>Employee Name</th>
+                                       <th style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>Aligned Project</th>
+                                       <th style={{ padding: '0.75rem 1rem', fontWeight: 600, textAlign: 'center' }}>Bugs Volume</th>
+                                       <th style={{ padding: '0.75rem 1rem', fontWeight: 600, textAlign: 'center' }}>YAQs Volume</th>
+                                       <th style={{ padding: '0.75rem 1rem', fontWeight: 600, textAlign: 'center' }}>Total Volume</th>
+                                       <th style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>Last Active Timestamp</th>
+                                    </tr>
+                                 </thead>
+                                 <tbody>
+                                    {employeeRows.map((row) => (
+                                       <tr key={row.email} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                                          <td style={{ padding: '0.85rem 1rem' }}>
+                                             <div style={{ fontWeight: 700, color: 'white' }}>{row.name}</div>
+                                             <div style={{ fontSize: '0.7rem', color: '#9ca3af', marginTop: '0.1rem' }}>{row.email}</div>
+                                          </td>
+                                          <td style={{ padding: '0.85rem 1rem' }}>
+                                             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#3b82f6', background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.2)', padding: '0.2rem 0.5rem', borderRadius: '6px' }}>{row.project}</span>
+                                          </td>
+                                          <td style={{ padding: '0.85rem 1rem', textAlign: 'center', color: '#f87171', fontWeight: 700, fontSize: '0.95rem' }}>{row.bugs}</td>
+                                          <td style={{ padding: '0.85rem 1rem', textAlign: 'center', color: '#a78bfa', fontWeight: 700, fontSize: '0.95rem' }}>{row.yaqs}</td>
+                                          <td style={{ padding: '0.85rem 1rem', textAlign: 'center', color: '#34d399', fontWeight: 800, fontSize: '0.95rem' }}>{row.total}</td>
+                                          <td style={{ padding: '0.85rem 1rem', color: '#9ca3af', fontSize: '0.75rem' }}>
+                                             {row.lastActive !== 'N/A' ? new Date(row.lastActive).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : 'No recent activity'}
+                                          </td>
+                                       </tr>
+                                    ))}
+                                    {employeeRows.length === 0 && (
+                                       <tr>
+                                          <td colSpan={6} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#6b7280', fontSize: '0.85rem' }}>No employee volume logged in this timeframe.</td>
+                                       </tr>
+                                    )}
+                                 </tbody>
+                              </table>
+                           </div>
+                        </div>
+
+                        {/* Grid layout for Category & Action Tables */}
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: '2rem' }}>
+                           
+                           {/* Category Performance Matrix */}
+                           <div className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '16px', background: 'rgba(255,255,255,0.01)', boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                 <span style={{ fontSize: '1.5rem' }}>📁</span>
+                                 <div>
+                                    <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, color: 'white' }}>Category Performance Matrix</h3>
+                                    <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Aggregation of Bugs & YAQs resolved per functional stream.</p>
+                                 </div>
+                              </div>
+                              <div style={{ overflowX: 'auto' }}>
+                                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                                    <thead>
+                                       <tr style={{ borderBottom: '2px solid rgba(255, 255, 255, 0.08)', color: '#9ca3af' }}>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>Category Name</th>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>Project Sector</th>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600, textAlign: 'center' }}>Bugs</th>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600, textAlign: 'center' }}>YAQs</th>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600, textAlign: 'center' }}>Total Volume</th>
+                                       </tr>
+                                    </thead>
+                                    <tbody>
+                                       {categoryRows.map((row, i) => (
+                                          <tr key={i} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                                             <td style={{ padding: '0.85rem 1rem', fontWeight: 700, color: 'white' }}>{row.category}</td>
+                                             <td style={{ padding: '0.85rem 1rem', color: '#9ca3af' }}>{row.project}</td>
+                                             <td style={{ padding: '0.85rem 1rem', textAlign: 'center', color: '#f87171', fontWeight: 600 }}>{row.bugs}</td>
+                                             <td style={{ padding: '0.85rem 1rem', textAlign: 'center', color: '#a78bfa', fontWeight: 600 }}>{row.yaqs}</td>
+                                             <td style={{ padding: '0.85rem 1rem', textAlign: 'center', color: '#34d399', fontWeight: 700 }}>{row.total}</td>
+                                          </tr>
+                                       ))}
+                                       {categoryRows.length === 0 && (
+                                          <tr>
+                                             <td colSpan={5} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#6b7280', fontSize: '0.85rem' }}>No category metrics logged in this timeframe.</td>
+                                          </tr>
+                                       )}
+                                    </tbody>
+                                 </table>
+                              </div>
+                           </div>
+
+                           {/* Action Breakdown Matrix */}
+                           <div className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '16px', background: 'rgba(255,255,255,0.01)', boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                 <span style={{ fontSize: '1.5rem' }}>🔧</span>
+                                 <div>
+                                    <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, color: 'white' }}>Action Breakdown Matrix</h3>
+                                    <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Detailed analysis of issue resolution paths and escalations.</p>
+                                 </div>
+                              </div>
+                              <div style={{ overflowX: 'auto' }}>
+                                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                                    <thead>
+                                       <tr style={{ borderBottom: '2px solid rgba(255, 255, 255, 0.08)', color: '#9ca3af' }}>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>Action Outcome</th>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>Ticket Type</th>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600, textAlign: 'center' }}>Total Vol</th>
+                                          <th style={{ padding: '0.75rem 1rem', fontWeight: 600, textAlign: 'right' }}>Share (%)</th>
+                                       </tr>
+                                    </thead>
+                                    <tbody>
+                                       {actionRows.map((row, i) => {
+                                          let badgeBg = 'rgba(255,255,255,0.05)';
+                                          let badgeColor = '#d1d5db';
+                                          if (row.action.includes('Resolved') || row.action.includes('PC')) {
+                                             badgeBg = 'rgba(16, 185, 129, 0.1)';
+                                             badgeColor = '#34d399';
+                                          } else if (row.action.includes('Escalated')) {
+                                             badgeBg = 'rgba(239, 68, 68, 0.1)';
+                                             badgeColor = '#f87171';
+                                          } else if (row.action.includes('Routed')) {
+                                             badgeBg = 'rgba(245, 158, 11, 0.1)';
+                                             badgeColor = '#fbbf24';
+                                          }
+                                          return (
+                                             <tr key={i} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                                                <td style={{ padding: '0.85rem 1rem' }}>
+                                                   <span style={{ fontSize: '0.75rem', fontWeight: 600, background: badgeBg, color: badgeColor, border: `1px solid ${badgeColor}40`, padding: '0.2rem 0.5rem', borderRadius: '6px' }}>{row.action}</span>
+                                                </td>
+                                                <td style={{ padding: '0.85rem 1rem' }}>
+                                                   <span style={{ fontSize: '0.65rem', background: row.type === 'Bug' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(168, 85, 247, 0.1)', color: row.type === 'Bug' ? '#f87171' : '#c084fc', border: `1px solid ${row.type === 'Bug' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(168, 85, 247, 0.2)'}`, padding: '0.1rem 0.35rem', borderRadius: '4px', textTransform: 'uppercase', fontWeight: 600 }}>{row.type}</span>
+                                                </td>
+                                                <td style={{ padding: '0.85rem 1rem', textAlign: 'center', fontWeight: 700, color: 'white' }}>{row.count}</td>
+                                                <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 700, color: 'var(--primary-hover)' }}>{row.percentage.toFixed(1)}%</td>
+                                             </tr>
+                                          );
+                                       })}
+                                       {actionRows.length === 0 && (
+                                          <tr>
+                                             <td colSpan={4} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#6b7280', fontSize: '0.85rem' }}>No action outcome metrics logged in this timeframe.</td>
+                                          </tr>
+                                       )}
+                                    </tbody>
+                                 </table>
+                              </div>
+                           </div>
+
                         </div>
 
                      </div>
