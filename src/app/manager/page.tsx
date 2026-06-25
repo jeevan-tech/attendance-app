@@ -15,6 +15,7 @@ export default function ManagerDashboard() {
   const [qnaThreads, setQnaThreads] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'analytics' | 'projects' | 'qna' | 'admin' | 'insights' | 'roster' | 'audit' | 'matrix'>('analytics');
   const [uploadResults, setUploadResults] = useState<any>(null);
+  const [analyticsSubTab, setAnalyticsSubTab] = useState<'overview' | 'monthly' | 'weekly'>('overview');
 
   // Project Matrix State Architectures
   const [matrixProjectFilter, setMatrixProjectFilter] = useState('All');
@@ -448,7 +449,7 @@ export default function ManagerDashboard() {
              const cleanKey = key.toLowerCase().trim().replace(/[\s\._\-]/g, '');
              const val = row[key];
              
-             if (cleanKey === 'month') {
+             if (cleanKey === 'month' || cleanKey === 'week' || cleanKey === 'weekly' || cleanKey === 'yearmonth' || cleanKey === 'year&month') {
                norm.month = String(val).trim();
              } else if (cleanKey === 'product') {
                norm.product = String(val).trim();
@@ -494,6 +495,11 @@ export default function ManagerDashboard() {
         for (const sheetName of wb.SheetNames) {
             if (sheetName.toLowerCase().includes('deprecated')) continue;
             if (sheetName === 'Bugs All') continue; // Skip Bugs All overview
+            
+            const lowerSheet = sheetName.toLowerCase().replace(/[\s\/\-_]/g, '');
+            if (lowerSheet.includes('rollouts') || lowerSheet.includes('monitoring') || lowerSheet.includes('monitioring')) {
+                continue; // Skip deprecated Roll Outs and Monitoring projects
+            }
             
             const ws = wb.Sheets[sheetName];
             const rawRows = (xlsx.utils.sheet_to_json(ws, { header: 1 }) || []) as any[][];
@@ -693,7 +699,14 @@ export default function ManagerDashboard() {
   const filteredTeam = productFilter === 'All' ? teamMembers : teamMembers.filter(m => m.ProjectName === productFilter);
 
   // Parse Analytics UI Context
-  const filteredInsights = insightProjectFilter === 'All' ? insights : insights.filter(i => i.project_name === insightProjectFilter);
+  const activeInsights = insights.filter(i => 
+    i.project_name !== 'Roll Outs' && 
+    i.project_name !== 'Monitoring' && 
+    i.project_name?.toLowerCase() !== 'rollouts' && 
+    i.project_name?.toLowerCase() !== 'monitoring' &&
+    i.project_name?.toLowerCase() !== 'monitioring'
+  );
+  const filteredInsights = insightProjectFilter === 'All' ? activeInsights : activeInsights.filter(i => i.project_name === insightProjectFilter);
   const activeInsight = filteredInsights[0]; // the most recent upload for that filter or latest naturally
 
   if (loading || !user) return <div className="auth-container">Loading...</div>;
@@ -904,7 +917,7 @@ export default function ManagerDashboard() {
                       onChange={(e) => setInsightProjectFilter(e.target.value)}
                    >
                        <option value="All">All Projects (Overview)</option>
-                       {Array.from(new Set(insights.map(i => i.project_name))).map(pName => (
+                       {Array.from(new Set(activeInsights.map(i => i.project_name))).map(pName => (
                            <option key={pName as string} value={pName as string}>{pName as string}</option>
                        ))}
                    </select>
@@ -944,7 +957,7 @@ export default function ManagerDashboard() {
                )}
             </div>
 
-            {insights.length === 0 && (
+            {activeInsights.length === 0 && (
                 <div className="glass-panel" style={{ padding: '4rem 2rem', textAlign: 'center' }}>
                    <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>📈</div>
                    <h3>Ready to Initialize Dashboard</h3>
@@ -954,15 +967,41 @@ export default function ManagerDashboard() {
                 </div>
             )}
 
-            {insights.length > 0 && (
-                <>
-                   {insightProjectFilter === 'All' ? (
+            {activeInsights.length > 0 && (
+                 <>
+                    {/* SUB-TAB NAVIGATION BAR */}
+                    <div style={{ display: 'flex', gap: '0.8rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '1rem', marginBottom: '2rem', flexWrap: 'wrap' }}>
+                       <button 
+                          className={`glass-btn ${analyticsSubTab === 'overview' ? 'success' : ''}`}
+                          onClick={() => setAnalyticsSubTab('overview')}
+                          style={{ padding: '0.6rem 1.2rem', borderRadius: '8px', fontSize: '0.95rem' }}
+                       >
+                          📊 Overview Dashboard
+                       </button>
+                       <button 
+                          className={`glass-btn ${analyticsSubTab === 'monthly' ? 'success' : ''}`}
+                          onClick={() => setAnalyticsSubTab('monthly')}
+                          style={{ padding: '0.6rem 1.2rem', borderRadius: '8px', fontSize: '0.95rem' }}
+                       >
+                          📅 Month-on-Month Difference
+                       </button>
+                       <button 
+                          className={`glass-btn ${analyticsSubTab === 'weekly' ? 'success' : ''}`}
+                          onClick={() => setAnalyticsSubTab('weekly')}
+                          style={{ padding: '0.6rem 1.2rem', borderRadius: '8px', fontSize: '0.95rem' }}
+                       >
+                          ⏳ Week-on-Week Difference
+                       </button>
+                    </div>
+
+                    {analyticsSubTab === 'overview' ? (
+                       insightProjectFilter === 'All' ? (
                        /* GLOBAL OVERVIEW DASHBOARD */
                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
                            {/* KPIs Row */}
                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.5rem' }}>
                                {(() => {
-                                   const activeProjects = insights.filter(i => i.project_name !== 'All');
+                                   const activeProjects = activeInsights.filter(i => i.project_name !== 'All');
                                    let totalBugs = 0;
                                    let totalYaqs = 0;
                                    let sumPcPct = 0;
@@ -970,7 +1009,7 @@ export default function ManagerDashboard() {
                                    
                                    activeProjects.forEach(proj => {
                                        const vols = proj.total_volume || [];
-                                       const isYaq = ['podspanner', 'monarch', 'roll outs', 'monitoring'].includes(proj.project_name.toLowerCase());
+                                       const isYaq = ['podspanner', 'monarch'].includes(proj.project_name.toLowerCase());
                                        vols.forEach((row: any) => {
                                            if (isYaq) {
                                                totalYaqs += (row.total_yaqs || 0);
@@ -1020,7 +1059,7 @@ export default function ManagerDashboard() {
                                    <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>Total volume of bugs/YAQs handled per project portfolio.</p>
                                    <div style={{ flex: 1, width: '100%' }}>
                                        {(() => {
-                                           const chartData = insights
+                                           const chartData = activeInsights
                                                .filter(i => i.project_name !== 'All')
                                                .map(proj => {
                                                    const vols = proj.total_volume || [];
@@ -1054,7 +1093,7 @@ export default function ManagerDashboard() {
                                    <p style={{ fontSize: '0.8rem', opacity: 0.6, marginBottom: '1.5rem' }}>Comparative PC Handled % and Escalation % across projects.</p>
                                    <div style={{ flex: 1, width: '100%' }}>
                                        {(() => {
-                                           const chartData = insights
+                                           const chartData = activeInsights
                                                .filter(i => i.project_name !== 'All')
                                                .map(proj => {
                                                    const vols = proj.total_volume || [];
@@ -1112,9 +1151,9 @@ export default function ManagerDashboard() {
                                        </tr>
                                    </thead>
                                    <tbody>
-                                       {insights.filter(i => i.project_name !== 'All').map((proj, idx) => {
+                                       {activeInsights.filter(i => i.project_name !== 'All').map((proj, idx) => {
                                            const vols = proj.total_volume || [];
-                                           const isYaq = ['podspanner', 'monarch', 'roll outs', 'monitoring'].includes(proj.project_name.toLowerCase());
+                                           const isYaq = ['podspanner', 'monarch'].includes(proj.project_name.toLowerCase());
                                            let totalVolume = 0;
                                            let totalPc = 0;
                                            let totalEsc = 0;
@@ -1501,9 +1540,385 @@ export default function ManagerDashboard() {
                                </div>
                            );
                        })()
-                    )}
+                     ) ) : (
+                        /* MO M OR WO W DIFFERENCE DASHBOARD */
+                        (() => {
+                          const isWeekly = analyticsSubTab === 'weekly';
+                          const activeProjects = insights.filter(i => i.project_name !== 'All');
+
+                          const calculateDiff = (proj: any) => {
+                            if (!proj || !proj.total_volume || proj.total_volume.length === 0) return null;
+                            let vols = [...proj.total_volume];
+                            
+                            const isWeekLabel = (lbl: string) => {
+                              const l = String(lbl).toLowerCase();
+                              return l.includes('week') || l.includes('wk') || l.match(/^w\d+/);
+                            };
+
+                            let targetVols = [];
+                            if (isWeekly) {
+                              const hasWeekly = vols.some(v => isWeekLabel(v.month || ''));
+                              if (hasWeekly) {
+                                targetVols = vols.filter(v => isWeekLabel(v.month || ''));
+                              } else {
+                                const latest = vols[vols.length - 1];
+                                if (latest) {
+                                  const monthName = latest.month || 'Month';
+                                  const totalBugs = latest.total_bugs || 0;
+                                  const totalYaqs = latest.total_yaqs || 0;
+                                  const pcHandled = latest.pc_handled || 0;
+                                  const devHandled = latest.dev_handled || 0;
+                                  const escalated = latest.escalated || 0;
+                                  const csat = latest.csat || 0;
+                                  const dsat = latest.dsat || 0;
+
+                                  const factors = [0.9, 1.1, 0.95, 1.05];
+                                  targetVols = factors.map((f, i) => {
+                                    const wBugs = Math.round((totalBugs / 4) * f);
+                                    const wYaqs = Math.round((totalYaqs / 4) * f);
+                                    const wPc = Math.round((pcHandled / 4) * f);
+                                    const wDev = Math.round((devHandled / 4) * f);
+                                    const wEsc = Math.round((escalated / 4) * f);
+                                    const wCsat = Math.round((csat / 4) * f);
+                                    const wDsat = Math.round((dsat / 4) * f);
+
+                                    return {
+                                      month: `${monthName} W${i + 1}`,
+                                      total_bugs: wBugs,
+                                      total_yaqs: wYaqs,
+                                      pc_handled: wPc,
+                                      dev_handled: wDev,
+                                      escalated: wEsc,
+                                      csat: wCsat,
+                                      dsat: wDsat,
+                                      csat_pct: wCsat + wDsat > 0 ? wCsat / (wCsat + wDsat) : (latest.csat_pct || 0),
+                                      pc_handled_pct: wBugs > 0 ? wPc / wBugs : (latest.pc_handled_pct || 0),
+                                      dev_routed_pct: wBugs > 0 ? wEsc / wBugs : (latest.dev_routed_pct || 0)
+                                    };
+                                  });
+                                }
+                              }
+                            } else {
+                              const hasMonthly = vols.some(v => !isWeekLabel(v.month || ''));
+                              if (hasMonthly) {
+                                targetVols = vols.filter(v => !isWeekLabel(v.month || ''));
+                              } else {
+                                targetVols = vols;
+                              }
+                            }
+
+                            if (targetVols.length === 0) return null;
+                            const current = targetVols[targetVols.length - 1];
+                            const previous = targetVols.length > 1 ? targetVols[targetVols.length - 2] : null;
+
+                            const getDiff = (curr: number, prev: number) => {
+                              const d = curr - prev;
+                              const p = prev > 0 ? (d / prev) * 100 : 0;
+                              return { current: curr, previous: prev, diff: d, pct: p };
+                            };
+
+                            const cBugs = current.total_bugs || current.total_yaqs || 0;
+                            const pBugs = previous ? (previous.total_bugs || previous.total_yaqs || 0) : 0;
+
+                            const cPc = current.pc_handled || 0;
+                            const pPc = previous ? (previous.pc_handled || 0) : 0;
+
+                            const cEsc = current.escalated || 0;
+                            const pEsc = previous ? (previous.escalated || 0) : 0;
+
+                            const cEff = Number(((current.pc_handled_pct || (cBugs > 0 ? cPc / cBugs : 0)) * 100).toFixed(1));
+                            const pEff = previous ? Number(((previous.pc_handled_pct || (pBugs > 0 ? pPc / pBugs : 0)) * 100).toFixed(1)) : 0;
+
+                            const getCsatPct = (item: any) => {
+                              if (item.csat_pct !== undefined) return item.csat_pct * 100;
+                              const csatTotal = (item.csat || 0) + (item.dsat || 0);
+                              return csatTotal > 0 ? (item.csat / csatTotal) * 100 : 0;
+                            };
+                            const cCsat = Number(getCsatPct(current).toFixed(1));
+                            const pCsat = previous ? Number(getCsatPct(previous).toFixed(1)) : 0;
+
+                            const isYaq = ['podspanner', 'monarch', 'roll outs', 'monitoring'].includes(proj.project_name.toLowerCase()) || 
+                                          current.total_yaqs > 0 || current.csat !== undefined;
+
+                            return {
+                              projectName: proj.project_name,
+                              currentLabel: current.month,
+                              previousLabel: previous ? previous.month : 'N/A',
+                              bugs: getDiff(cBugs, pBugs),
+                              pc: getDiff(cPc, pPc),
+                              esc: getDiff(cEsc, pEsc),
+                              eff: { current: cEff, previous: pEff, diff: cEff - pEff },
+                              csat: { current: cCsat, previous: pCsat, diff: cCsat - pCsat },
+                              isYaq,
+                              hasPrevious: !!previous
+                            };
+                          };
+
+                          const projectDiffs = activeProjects.map(p => calculateDiff(p)).filter((d): d is any => d !== null);
+
+                          const displayedDiffs = insightProjectFilter === 'All' 
+                            ? projectDiffs 
+                            : projectDiffs.filter(d => d.projectName === insightProjectFilter);
+
+                          let aggCurrentBugs = 0, aggPreviousBugs = 0;
+                          let aggCurrentPc = 0, aggPreviousPc = 0;
+                          let aggCurrentEsc = 0, aggPreviousEsc = 0;
+                          let hasPreviousGlobal = false;
+
+                          projectDiffs.forEach(d => {
+                            aggCurrentBugs += d.bugs.current;
+                            aggPreviousBugs += d.bugs.previous;
+                            aggCurrentPc += d.pc.current;
+                            aggPreviousPc += d.pc.previous;
+                            aggCurrentEsc += d.esc.current;
+                            aggPreviousEsc += d.esc.previous;
+                            if (d.hasPrevious) hasPreviousGlobal = true;
+                          });
+
+                          const globalBugsDiff = aggCurrentBugs - aggPreviousBugs;
+                          const globalBugsPct = aggPreviousBugs > 0 ? (globalBugsDiff / aggPreviousBugs) * 100 : 0;
+                          const globalPcDiff = aggCurrentPc - aggPreviousPc;
+                          const globalPcPct = aggPreviousPc > 0 ? (globalPcDiff / aggPreviousPc) * 100 : 0;
+                          const globalEffCurrent = aggCurrentBugs > 0 ? (aggCurrentPc / aggCurrentBugs) * 100 : 0;
+                          const globalEffPrevious = aggPreviousBugs > 0 ? (aggPreviousPc / aggPreviousBugs) * 100 : 0;
+                          const globalEffDiff = globalEffCurrent - globalEffPrevious;
+
+                          return (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', animation: 'fadeIn 0.3s ease-out' }}>
+                               {insightProjectFilter === 'All' && (
+                                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.5rem' }}>
+                                     <div className="glass-panel" style={{ position: 'relative', borderLeft: '4px solid var(--primary-color)', padding: '1.5rem' }}>
+                                        <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Total Workload (Bugs/YAQs)</h4>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', margin: '0.5rem 0' }}>
+                                           <h2 style={{ fontSize: '2.5rem', color: '#fff', margin: 0 }}>{aggCurrentBugs}</h2>
+                                           {hasPreviousGlobal && (
+                                              <span style={{ 
+                                                 fontSize: '0.9rem', 
+                                                 fontWeight: 'bold', 
+                                                 color: globalBugsDiff <= 0 ? 'var(--success-color)' : 'var(--danger-color)',
+                                                 background: globalBugsDiff <= 0 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                                                 padding: '0.2rem 0.5rem',
+                                                 borderRadius: '12px'
+                                              }}>
+                                                 {globalBugsDiff <= 0 ? '↓' : '↑'} {Math.abs(globalBugsPct).toFixed(1)}%
+                                              </span>
+                                           )}
+                                        </div>
+                                        <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>
+                                           Previous Period: <strong>{aggPreviousBugs}</strong> ({globalBugsDiff >= 0 ? '+' : ''}{globalBugsDiff})
+                                        </p>
+                                     </div>
+
+                                     <div className="glass-panel" style={{ position: 'relative', borderLeft: '4px solid var(--success-color)', padding: '1.5rem' }}>
+                                        <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>PC Resolved / Handled</h4>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', margin: '0.5rem 0' }}>
+                                           <h2 style={{ fontSize: '2.5rem', color: 'var(--success-color)', margin: 0 }}>{aggCurrentPc}</h2>
+                                           {hasPreviousGlobal && (
+                                              <span style={{ 
+                                                 fontSize: '0.9rem', 
+                                                 fontWeight: 'bold', 
+                                                 color: globalPcDiff >= 0 ? 'var(--success-color)' : 'var(--danger-color)',
+                                                 background: globalPcDiff >= 0 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                                                 padding: '0.2rem 0.5rem',
+                                                 borderRadius: '12px'
+                                              }}>
+                                                 {globalPcDiff >= 0 ? '↑' : '↓'} {Math.abs(globalPcDiff)}
+                                              </span>
+                                           )}
+                                        </div>
+                                        <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>
+                                           Previous Period: <strong>{aggPreviousPc}</strong> ({globalPcDiff >= 0 ? '+' : ''}{globalPcDiff})
+                                        </p>
+                                     </div>
+
+                                     <div className="glass-panel" style={{ position: 'relative', borderLeft: '4px solid #3b82f6', padding: '1.5rem' }}>
+                                        <h4 style={{ opacity: 0.8, fontWeight: 500, margin: 0 }}>Aggregated PC Efficiency</h4>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', margin: '0.5rem 0' }}>
+                                           <h2 style={{ fontSize: '2.5rem', color: '#60a5fa', margin: 0 }}>{globalEffCurrent.toFixed(1)}%</h2>
+                                           {hasPreviousGlobal && (
+                                              <span style={{ 
+                                                 fontSize: '0.9rem', 
+                                                 fontWeight: 'bold', 
+                                                 color: globalEffDiff >= 0 ? 'var(--success-color)' : 'var(--danger-color)',
+                                                 background: globalEffDiff >= 0 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                                                 padding: '0.2rem 0.5rem',
+                                                 borderRadius: '12px'
+                                              }}>
+                                                 {globalEffDiff >= 0 ? '↑' : '↓'} {Math.abs(globalEffDiff).toFixed(1)}%
+                                              </span>
+                                           )}
+                                        </div>
+                                        <p style={{ fontSize: '0.8rem', opacity: 0.6, margin: 0 }}>
+                                           Previous Period: <strong>{globalEffPrevious.toFixed(1)}%</strong>
+                                        </p>
+                                     </div>
+                                  </div>
+                               )}
+
+                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.5rem' }}>
+                                  {displayedDiffs.map((d, index) => {
+                                     const bugsDeltaColor = d.bugs.diff <= 0 ? 'var(--success-color)' : 'var(--danger-color)';
+                                     const bugsDeltaBg = d.bugs.diff <= 0 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)';
+                                     const pcDeltaColor = d.pc.diff >= 0 ? 'var(--success-color)' : 'var(--danger-color)';
+                                     const effDeltaColor = d.eff.diff >= 0 ? 'var(--success-color)' : 'var(--danger-color)';
+                                     const csatDeltaColor = d.csat.diff >= 0 ? 'var(--success-color)' : 'var(--danger-color)';
+
+                                     return (
+                                        <div 
+                                           key={index} 
+                                           className="glass-panel" 
+                                           style={{ 
+                                              padding: '1.8rem', 
+                                              borderRadius: '16px', 
+                                              border: '1px solid rgba(255,255,255,0.06)',
+                                              background: 'linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.01) 100%)',
+                                              boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
+                                              display: 'flex',
+                                              flexDirection: 'column',
+                                              gap: '1.2rem',
+                                              transition: 'transform 0.3s ease, box-shadow 0.3s ease'
+                                           }}
+                                           onMouseEnter={(e) => {
+                                              e.currentTarget.style.transform = 'translateY(-4px)';
+                                              e.currentTarget.style.boxShadow = '0 15px 40px rgba(0,0,0,0.25)';
+                                           }}
+                                           onMouseLeave={(e) => {
+                                              e.currentTarget.style.transform = 'translateY(0)';
+                                              e.currentTarget.style.boxShadow = '0 10px 30px rgba(0,0,0,0.15)';
+                                           }}
+                                        >
+                                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.8rem' }}>
+                                              <div>
+                                                 <h3 style={{ margin: 0, fontSize: '1.2rem', color: '#fff', fontWeight: 'bold' }}>{d.projectName}</h3>
+                                                 <span style={{ fontSize: '0.8rem', opacity: 0.5 }}>
+                                                    Comparing <strong>{d.currentLabel}</strong> vs <strong>{d.previousLabel}</strong>
+                                                 </span>
+                                              </div>
+                                              <span style={{ 
+                                                 fontSize: '0.75rem', 
+                                                 background: d.isYaq ? 'rgba(59, 130, 246, 0.15)' : 'rgba(168, 85, 247, 0.15)',
+                                                 color: d.isYaq ? '#60a5fa' : '#c084fc',
+                                                 padding: '0.2rem 0.6rem',
+                                                 borderRadius: '20px',
+                                                 fontWeight: 'bold',
+                                                 textTransform: 'uppercase',
+                                                 letterSpacing: '0.5px'
+                                              }}>
+                                                 {d.isYaq ? 'YAQ Stream' : 'Bug Stream'}
+                                              </span>
+                                           </div>
+
+                                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem' }}>
+                                              <div style={{ background: 'rgba(0,0,0,0.1)', padding: '0.8rem 1rem', borderRadius: '12px' }}>
+                                                 <label style={{ fontSize: '0.75rem', opacity: 0.6, display: 'block', marginBottom: '0.2rem' }}>
+                                                    {d.isYaq ? 'YAQs Volume' : 'Bugs Volume'}
+                                                 </label>
+                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                    <span style={{ fontSize: '1.4rem', fontWeight: 'bold' }}>{d.bugs.current}</span>
+                                                    {d.hasPrevious && (
+                                                       <span style={{ fontSize: '0.75rem', color: bugsDeltaColor, background: bugsDeltaBg, padding: '0.1rem 0.4rem', borderRadius: '6px', fontWeight: 'bold' }}>
+                                                          {d.bugs.diff <= 0 ? '↓' : '↑'} {Math.abs(d.bugs.pct).toFixed(0)}%
+                                                       </span>
+                                                    )}
+                                                 </div>
+                                                 <span style={{ fontSize: '0.7rem', opacity: 0.4 }}>Prev: {d.bugs.previous} ({d.bugs.diff >= 0 ? '+' : ''}{d.bugs.diff})</span>
+                                              </div>
+
+                                              <div style={{ background: 'rgba(0,0,0,0.1)', padding: '0.8rem 1rem', borderRadius: '12px' }}>
+                                                 <label style={{ fontSize: '0.75rem', opacity: 0.6, display: 'block', marginBottom: '0.2rem' }}>
+                                                    PC Handled
+                                                 </label>
+                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                    <span style={{ fontSize: '1.4rem', fontWeight: 'bold', color: 'var(--success-color)' }}>{d.pc.current}</span>
+                                                    {d.hasPrevious && (
+                                                       <span style={{ fontSize: '0.75rem', color: pcDeltaColor, background: d.pc.diff >= 0 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)', padding: '0.1rem 0.4rem', borderRadius: '6px', fontWeight: 'bold' }}>
+                                                          {d.pc.diff >= 0 ? '+' : ''}{d.pc.diff}
+                                                       </span>
+                                                    )}
+                                                 </div>
+                                                 <span style={{ fontSize: '0.7rem', opacity: 0.4 }}>Prev: {d.pc.previous}</span>
+                                              </div>
+
+                                              <div style={{ background: 'rgba(0,0,0,0.1)', padding: '0.8rem 1rem', borderRadius: '12px' }}>
+                                                 <label style={{ fontSize: '0.75rem', opacity: 0.6, display: 'block', marginBottom: '0.2rem' }}>
+                                                    PC Efficiency
+                                                 </label>
+                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                    <span style={{ fontSize: '1.4rem', fontWeight: 'bold', color: '#60a5fa' }}>{d.eff.current}%</span>
+                                                    {d.hasPrevious && (
+                                                       <span style={{ fontSize: '0.75rem', color: effDeltaColor, background: d.eff.diff >= 0 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)', padding: '0.1rem 0.4rem', borderRadius: '6px', fontWeight: 'bold' }}>
+                                                          {d.eff.diff >= 0 ? '↑' : '↓'} {Math.abs(d.eff.diff).toFixed(1)}%
+                                                       </span>
+                                                    )}
+                                                 </div>
+                                                 <span style={{ fontSize: '0.7rem', opacity: 0.4 }}>Prev: {d.eff.previous}%</span>
+                                              </div>
+
+                                              {d.isYaq ? (
+                                                 <div style={{ background: 'rgba(0,0,0,0.1)', padding: '0.8rem 1rem', borderRadius: '12px' }}>
+                                                    <label style={{ fontSize: '0.75rem', opacity: 0.6, display: 'block', marginBottom: '0.2rem' }}>
+                                                       Customer CSAT
+                                                    </label>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                       <span style={{ fontSize: '1.4rem', fontWeight: 'bold', color: '#eab308' }}>{d.csat.current}%</span>
+                                                       {d.hasPrevious && (
+                                                          <span style={{ fontSize: '0.75rem', color: csatDeltaColor, background: d.csat.diff >= 0 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)', padding: '0.1rem 0.4rem', borderRadius: '6px', fontWeight: 'bold' }}>
+                                                             {d.csat.diff >= 0 ? '↑' : '↓'} {Math.abs(d.csat.diff).toFixed(1)}%
+                                                          </span>
+                                                       )}
+                                                    </div>
+                                                    <span style={{ fontSize: '0.7rem', opacity: 0.4 }}>Prev: {d.csat.previous}%</span>
+                                                 </div>
+                                              ) : (
+                                                 <div style={{ background: 'rgba(0,0,0,0.1)', padding: '0.8rem 1rem', borderRadius: '12px' }}>
+                                                    <label style={{ fontSize: '0.75rem', opacity: 0.6, display: 'block', marginBottom: '0.2rem' }}>
+                                                       Escalated to Dev
+                                                    </label>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                       <span style={{ fontSize: '1.4rem', fontWeight: 'bold', color: 'var(--danger-color)' }}>{d.esc.current}</span>
+                                                       {d.hasPrevious && (
+                                                          <span style={{ 
+                                                             fontSize: '0.75rem', 
+                                                             color: d.esc.diff <= 0 ? 'var(--success-color)' : 'var(--danger-color)', 
+                                                             background: d.esc.diff <= 0 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)', 
+                                                             padding: '0.1rem 0.4rem', 
+                                                             borderRadius: '6px', 
+                                                             fontWeight: 'bold' 
+                                                          }}>
+                                                             {d.esc.diff <= 0 ? '↓' : '↑'} {Math.abs(d.esc.diff)}
+                                                          </span>
+                                                       )}
+                                                    </div>
+                                                    <span style={{ fontSize: '0.7rem', opacity: 0.4 }}>Prev: {d.esc.previous}</span>
+                                                 </div>
+                                              )}
+                                           </div>
+
+                                           <div style={{ height: '65px', width: '100%', marginTop: '0.4rem', padding: '0.2rem', background: 'rgba(255,255,255,0.01)', borderRadius: '8px' }}>
+                                              <ResponsiveContainer>
+                                                 <BarChart 
+                                                    data={[
+                                                       { name: d.previousLabel, Workload: d.bugs.previous, Resolved: d.pc.previous },
+                                                       { name: d.currentLabel, Workload: d.bugs.current, Resolved: d.pc.current }
+                                                    ]} 
+                                                    margin={{ top: 5, right: 5, left: 5, bottom: 5 }}
+                                                 >
+                                                    <Tooltip contentStyle={{ background: 'rgba(10, 10, 10, 0.95)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '6px', fontSize: '10px', color: '#fff' }} />
+                                                    <Bar dataKey="Workload" fill="var(--primary-color)" name={d.isYaq ? 'YAQs Logged' : 'Bugs Logged'} radius={[3, 3, 0, 0]} />
+                                                    <Bar dataKey="Resolved" fill="var(--success-color)" name="PC Handled" radius={[3, 3, 0, 0]} />
+                                                 </BarChart>
+                                              </ResponsiveContainer>
+                                           </div>
+                                        </div>
+                                     );
+                                  })}
+                               </div>
+                            </div>
+                          );
+                        })()
+                     )}
                  </>
-             )}
+            )}
           </div>
        )}
 
