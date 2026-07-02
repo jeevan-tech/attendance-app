@@ -36,6 +36,8 @@ export default function ManagerDashboard() {
   const [auditEndDateFilter, setAuditEndDateFilter] = useState('');
   const [auditAutoFilter, setAuditAutoFilter] = useState<'All' | 'Yes' | 'No'>('All');
   const [auditProjectFilter, setAuditProjectFilter] = useState('All');
+  const [editingAuditCommentId, setEditingAuditCommentId] = useState<string | null>(null);
+  const [auditCommentText, setAuditCommentText] = useState('');
   const [uploading, setUploading] = useState(false);
   
   // Project Insights State
@@ -318,8 +320,28 @@ export default function ManagerDashboard() {
         const data = await res.json();
         if (data.success) {
            setLogs(logs.map(l => l.id === logId ? { ...l, ManagerComment: commentText} : l));
+           setAuditRecords(prev => prev.map(rec => rec.id === logId ? { ...rec, ManagerComment: commentText } : rec));
            setEditingId(null);
            setCommentText('');
+        }
+     } catch (err) { alert('Failed to save comment'); }
+  };
+
+  const saveAuditComment = async (logId: string, commentVal: string) => {
+     try {
+        const res = await fetch('/api/logs', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: logId, type: 'MANAGER_COMMENT', payload: { ManagerComment: commentVal } })
+        });
+        const data = await res.json();
+        if (data.success) {
+           setLogs(prev => prev.map(l => l.id === logId ? { ...l, ManagerComment: commentVal } : l));
+           setAuditRecords(prev => prev.map(rec => rec.id === logId ? { ...rec, ManagerComment: commentVal } : rec));
+           setEditingAuditCommentId(null);
+           setAuditCommentText('');
+        } else {
+           alert('Failed to save comment');
         }
      } catch (err) { alert('Failed to save comment'); }
   };
@@ -3353,7 +3375,7 @@ export default function ManagerDashboard() {
                {auditLoading ? (
                   <div style={{ padding: '3rem', textAlign: 'center', opacity: 0.7, fontWeight: 'bold', color: 'var(--primary-hover)' }}>Loading audit streams...</div>
                ) : (
-                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                  <table style={{ width: '100%', minWidth: '1450px', borderCollapse: 'collapse', textAlign: 'left' }}>
                      <thead>
                         <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8 }}>
                            <th style={{ padding: '1.2rem 1rem' }}>Employee Name</th>
@@ -3365,6 +3387,7 @@ export default function ManagerDashboard() {
                            <th style={{ padding: '1.2rem 1rem' }}>Auto-Out?</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Network Status</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Approval Status</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Audit Note</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Actual Time Spent</th>
                         </tr>
                      </thead>
@@ -3396,7 +3419,7 @@ export default function ManagerDashboard() {
                            if (filtered.length === 0) {
                               return (
                                  <tr>
-                                    <td colSpan={10} style={{ padding: '3rem', textAlign: 'center', opacity: 0.5 }}>
+                                    <td colSpan={11} style={{ padding: '3rem', textAlign: 'center', opacity: 0.5 }}>
                                        No audit logs found matching the selected filters.
                                     </td>
                                  </tr>
@@ -3471,6 +3494,39 @@ export default function ManagerDashboard() {
                                                    Reject
                                                 </button>
                                              </div>
+                                          </div>
+                                       )}
+                                    </td>
+                                    <td style={{ padding: '1.2rem 1rem' }}>
+                                       {editingAuditCommentId === rec.id ? (
+                                          <div style={{ display: 'flex', gap: '0.4rem', minWidth: '220px' }}>
+                                             <input 
+                                                className="glass-input" 
+                                                style={{ padding: '0.3rem 0.5rem', fontSize: '0.85rem', flex: 1 }} 
+                                                value={auditCommentText} 
+                                                onChange={e => setAuditCommentText(e.target.value)} 
+                                                placeholder="Type remark..." 
+                                             />
+                                             <button 
+                                                onClick={() => saveAuditComment(rec.id, auditCommentText)} 
+                                                className="glass-btn success" 
+                                                style={{ padding: '0.3rem 0.7rem', fontSize: '0.8rem' }}
+                                             >
+                                                Save
+                                             </button>
+                                          </div>
+                                       ) : (
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: '150px' }}>
+                                             <span style={{ fontSize: '0.85rem', fontStyle: 'italic', opacity: 0.8 }}>
+                                                {rec.ManagerComment || 'No note'}
+                                             </span>
+                                             <button 
+                                                onClick={() => { setEditingAuditCommentId(rec.id); setAuditCommentText(rec.ManagerComment || ''); }} 
+                                                className="glass-btn" 
+                                                style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
+                                             >
+                                                ✏️
+                                             </button>
                                           </div>
                                        )}
                                     </td>
