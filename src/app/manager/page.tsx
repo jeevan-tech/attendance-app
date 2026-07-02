@@ -136,7 +136,8 @@ export default function ManagerDashboard() {
         "Network Status": rec.location_status || 'External Network',
         "Approval Status": rec.external_approval_status || ((rec.location_status || 'External Network') === 'Corporate Network' ? 'N/A' : 'Pending'),
         "Actual Time Spent": rec.duration,
-        "Heartbeat Telemetry (Last Active)": rec.last_active_ping ? new Date(rec.last_active_ping).toLocaleString() : 'N/A'
+        "Heartbeat Telemetry (Last Active)": rec.last_active_ping ? new Date(rec.last_active_ping).toLocaleString() : 'N/A',
+        "Audit Note": rec.ManagerComment || 'No note'
       };
     });
 
