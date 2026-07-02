@@ -46,14 +46,14 @@ export async function GET(request: Request) {
     
     const resLogs = await supabase
       .from('logs')
-      .select('id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, CheckInTime, CheckOutTime, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping, external_approval_status')
+      .select('id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, CheckInTime, CheckOutTime, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping, external_approval_status, ManagerComment')
       .order('CheckInTime', { ascending: false });
       
     if (resLogs.error && resLogs.error.message.includes('external_approval_status')) {
       // Graceful fallback if database column does not exist yet
       const fallbackRes = await supabase
         .from('logs')
-        .select('id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, CheckInTime, CheckOutTime, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping')
+        .select('id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, CheckInTime, CheckOutTime, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping, ManagerComment')
         .order('CheckInTime', { ascending: false });
         
       if (fallbackRes.error) throw fallbackRes.error;
@@ -159,7 +159,8 @@ export async function GET(request: Request) {
         is_auto_checked_out: !!log.is_auto_checked_out,
         last_active_ping: log.last_active_ping || log.CheckInTime,
         duration: durationStr,
-        external_approval_status: log.external_approval_status || ((log.LocationStatus || 'External Network') === 'Corporate Network' ? 'N/A' : 'Pending')
+        external_approval_status: log.external_approval_status || ((log.LocationStatus || 'External Network') === 'Corporate Network' ? 'N/A' : 'Pending'),
+        ManagerComment: log.ManagerComment || ''
       };
     });
 
