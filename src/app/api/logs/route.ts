@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const superAdmins = ['kanwar.manish@movate.com', 'rajsekhar.komaravelly@movate.com', 'venkat.singamareddy@movate.com', 'baliji.jeevansaisantosh@movate.com'];
     
     // Exclude large base64 JPEG strings (SelfieIn/SelfieOut) to dramatically speed up data transit
-    const selectFields = 'id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, IPAddress, CheckInTime, CheckOutTime, ManagerComment, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping';
+    const selectFields = 'id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, IPAddress, CheckInTime, CheckOutTime, ManagerComment, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping, external_approval_status';
     let query = supabase.from('logs').select(selectFields).order('CheckInTime', { ascending: false });
 
     if (managerEmail) {
@@ -33,8 +33,35 @@ export async function GET(request: Request) {
       }
     }
 
-    const { data: logs, error } = await query;
-    if (error) throw error;
+    let logsRes = await query;
+    let logs: any[] = logsRes.data || [];
+
+    if (logsRes.error) {
+      if (logsRes.error.message.includes('external_approval_status')) {
+        // Fallback if schema migration hasn't run yet
+        const fallbackFields = 'id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, IPAddress, CheckInTime, CheckOutTime, ManagerComment, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping';
+        let fallbackQuery = supabase.from('logs').select(fallbackFields).order('CheckInTime', { ascending: false });
+        if (managerEmail) {
+          const isSuperAdmin = superAdmins.includes(managerEmail.toLowerCase().trim());
+          if (!isSuperAdmin) {
+             fallbackQuery = fallbackQuery.ilike('ManagerEmail', managerEmail);
+          }
+        } else if (userEmail) {
+          fallbackQuery = fallbackQuery.ilike('UserEmail', userEmail);
+        }
+        if (limit) {
+          const parsedLimit = parseInt(limit, 10);
+          if (!isNaN(parsedLimit)) {
+            fallbackQuery = fallbackQuery.limit(parsedLimit);
+          }
+        }
+        const fallbackRes = await fallbackQuery;
+        if (fallbackRes.error) throw fallbackRes.error;
+        logs = fallbackRes.data || [];
+      } else {
+        throw logsRes.error;
+      }
+    }
 
     // Self-Healing "Just-in-Time" Auto-Checkout Scan
     const nowTime = new Date().getTime();
@@ -203,6 +230,10 @@ export async function PUT(request: Request) {
       } else if (type === 'MANAGER_COMMENT') {
         updateDoc = {
            ManagerComment: payload.ManagerComment
+        };
+      } else if (type === 'EXTERNAL_APPROVAL') {
+        updateDoc = {
+           external_approval_status: payload.external_approval_status
         };
       } else if (type === 'HEARTBEAT') {
         // CLIENT TELEMETRY HEARTBEAT PROTOCOL
