@@ -3372,24 +3372,25 @@ export default function ManagerDashboard() {
             </div>
 
             {/* Table Container */}
-            <div className="glass-panel" style={{ padding: '1.5rem', overflowX: 'auto', borderRadius: '16px', boxShadow: '0 8px 32px 0 rgba(0,0,0,0.37)' }}>
+            <div className="glass-panel" style={{ padding: '1.5rem', overflowX: 'auto', maxHeight: '680px', overflowY: 'auto', borderRadius: '16px', boxShadow: '0 8px 32px 0 rgba(0,0,0,0.37)' }}>
                {auditLoading ? (
                   <div style={{ padding: '3rem', textAlign: 'center', opacity: 0.7, fontWeight: 'bold', color: 'var(--primary-hover)' }}>Loading audit streams...</div>
                ) : (
-                  <table style={{ width: '100%', minWidth: '1450px', borderCollapse: 'collapse', textAlign: 'left' }}>
+                  <div style={{ minWidth: '1600px' }}>
+                     <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                      <thead>
                         <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8 }}>
-                           <th style={{ padding: '1.2rem 1rem' }}>Employee Name</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Project</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Date</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Shift Assigned</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Actual Check-In</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Actual Check-Out</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Auto-Out?</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Network Status</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Approval Status</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Audit Note</th>
-                           <th style={{ padding: '1.2rem 1rem' }}>Actual Time Spent</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Employee Name</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Project</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Date</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Shift Assigned</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Actual Check-In</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Actual Check-Out</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Auto-Out?</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Network Status</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Approval Status</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Audit Note</th>
+                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Actual Time Spent</th>
                         </tr>
                      </thead>
                      <tbody>
@@ -3540,6 +3541,7 @@ export default function ManagerDashboard() {
                         })()}
                      </tbody>
                   </table>
+                  </div>
                )}
             </div>
          </div>
