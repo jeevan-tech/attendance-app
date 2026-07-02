@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import clientPromise from '@/lib/mongodb';
+import { supabase } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,18 +8,22 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const agentId = searchParams.get('agentId'); // employee email
 
-    const client = await clientPromise;
-    const db = client.db('attendance');
+    const { data: users, error } = await supabase
+      .from('users')
+      .select('*')
+      .like('UserEmail', 'SYSTEM_TICKET_%');
 
-    let query = {};
+    if (error) throw error;
+
+    let tickets = users ? users.map(u => u.ShiftChangeRequest).filter(Boolean) : [];
+
     if (agentId && agentId !== 'All') {
-      query = { assigned_agent_id: agentId.toLowerCase().trim() };
+      const cleanAgentId = agentId.toLowerCase().trim();
+      tickets = tickets.filter((t: any) => t.assigned_agent_id === cleanAgentId);
     }
 
-    const tickets = await db.collection('Support_Tickets')
-      .find(query)
-      .sort({ created_at: -1 })
-      .toArray();
+    // Sort descending by created_at
+    tickets.sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
     return NextResponse.json({ success: true, tickets });
   } catch (error: any) {
@@ -47,9 +51,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: 'Missing required ticket fields' }, { status: 400 });
     }
 
-    const client = await clientPromise;
-    const db = client.db('attendance');
-
     // Generate unique Ticket ID: YAQ-[4 digit ID]
     const ticketId = `YAQ-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -67,7 +68,20 @@ export async function POST(request: Request) {
       created_at: new Date().toISOString()
     };
 
-    await db.collection('Support_Tickets').insertOne(newTicket);
+    const dummyEmail = `SYSTEM_TICKET_${ticketId}`.toUpperCase();
+
+    const dummyUser = {
+      Title: 'SYSTEM TICKET STORE',
+      UserEmail: dummyEmail,
+      ManagerEmail: 'SYSTEM',
+      ProjectName: 'SYSTEM_TICKET',
+      Shift: 'TICKET_HACK',
+      ShiftChangeRequest: newTicket
+    };
+
+    const { error: insertError } = await supabase.from('users').insert(dummyUser);
+    if (insertError) throw insertError;
+
     return NextResponse.json({ success: true, ticket: newTicket });
   } catch (error: any) {
     console.error('Ticket creation error:', error);

@@ -132,6 +132,7 @@ export default function ManagerDashboard() {
         "Actual Check-Out": checkOutTimeStr,
         "Auto-Out?": rec.is_auto_checked_out ? "Yes (System-Forced)" : "No (Organic)",
         "Network Status": rec.location_status || 'External Network',
+        "Approval Status": rec.external_approval_status || ((rec.location_status || 'External Network') === 'Corporate Network' ? 'N/A' : 'Pending'),
         "Actual Time Spent": rec.duration,
         "Heartbeat Telemetry (Last Active)": rec.last_active_ping ? new Date(rec.last_active_ping).toLocaleString() : 'N/A'
       };
@@ -321,6 +322,25 @@ export default function ManagerDashboard() {
            setCommentText('');
         }
      } catch (err) { alert('Failed to save comment'); }
+  };
+
+  const handleExternalApproval = async (logId: string, status: 'Approved' | 'Rejected') => {
+     try {
+        const res = await fetch('/api/logs', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: logId, type: 'EXTERNAL_APPROVAL', payload: { external_approval_status: status } })
+        });
+        const data = await res.json();
+        if (data.success) {
+           setLogs(prev => prev.map(l => l.id === logId ? { ...l, external_approval_status: status } : l));
+           setAuditRecords(prev => prev.map(rec => rec.id === logId ? { ...rec, external_approval_status: status } : rec));
+        } else {
+           alert('Failed to update approval status: ' + (data.message || 'Unknown error'));
+        }
+     } catch (err) {
+        alert('Failed to update approval status');
+     }
   };
 
   // --- V2 MODULE NETWORKING LOGIC ---
@@ -874,6 +894,38 @@ export default function ManagerDashboard() {
                           </p>
                       </div>
                       
+                      {/* External Network Approval Status banner */}
+                      {log.LocationStatus !== 'Corporate Network' && (
+                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0.5rem 0', padding: '0.6rem 0.8rem', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                               <span style={{ fontSize: '0.85rem', opacity: 0.7 }}>Approval:</span>
+                               {log.external_approval_status === 'Approved' ? (
+                                  <span style={{ color: '#10b981', fontWeight: 'bold', fontSize: '0.85rem' }}>🟢 Approved</span>
+                               ) : log.external_approval_status === 'Rejected' ? (
+                                  <span style={{ color: '#ef4444', fontWeight: 'bold', fontSize: '0.85rem' }}>🔴 Rejected</span>
+                               ) : (
+                                  <span style={{ color: '#f59e0b', fontWeight: 'bold', fontSize: '0.85rem' }}>🟡 Pending</span>
+                               )}
+                            </div>
+                            <div style={{ display: 'flex', gap: '0.4rem' }}>
+                               <button 
+                                  onClick={() => handleExternalApproval(log.id, 'Approved')} 
+                                  className="glass-btn success" 
+                                  style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem', borderRadius: '6px' }}
+                               >
+                                  Approve
+                               </button>
+                               <button 
+                                  onClick={() => handleExternalApproval(log.id, 'Rejected')} 
+                                  className="glass-btn danger" 
+                                  style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid #ef4444' }}
+                               >
+                                  Reject
+                               </button>
+                            </div>
+                         </div>
+                      )}
+
                       <div>
                         {editingId === log.id ? (
                           <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -3306,11 +3358,13 @@ export default function ManagerDashboard() {
                         <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8 }}>
                            <th style={{ padding: '1.2rem 1rem' }}>Employee Name</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Project</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Date</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Shift Assigned</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Actual Check-In</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Actual Check-Out</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Auto-Out?</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Network Status</th>
+                           <th style={{ padding: '1.2rem 1rem' }}>Approval Status</th>
                            <th style={{ padding: '1.2rem 1rem' }}>Actual Time Spent</th>
                         </tr>
                      </thead>
@@ -3342,7 +3396,7 @@ export default function ManagerDashboard() {
                            if (filtered.length === 0) {
                               return (
                                  <tr>
-                                    <td colSpan={8} style={{ padding: '3rem', textAlign: 'center', opacity: 0.5 }}>
+                                    <td colSpan={10} style={{ padding: '3rem', textAlign: 'center', opacity: 0.5 }}>
                                        No audit logs found matching the selected filters.
                                     </td>
                                  </tr>
@@ -3351,6 +3405,7 @@ export default function ManagerDashboard() {
 
                            return filtered.map(rec => {
                               const checkInTime = rec.actual_check_in ? new Date(rec.actual_check_in).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'N/A';
+                              const shiftDateStr = rec.actual_check_in ? new Date(rec.actual_check_in).toLocaleDateString('en-GB') : 'N/A';
                               let checkOutTimeStr = 'N/A';
                               
                               if (rec.actual_check_out) {
@@ -3364,6 +3419,7 @@ export default function ManagerDashboard() {
                                  <tr key={rec.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', transition: 'background 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                                     <td style={{ padding: '1.2rem 1rem', fontWeight: 700, color: 'white' }}>{rec.employee_name}</td>
                                     <td style={{ padding: '1.2rem 1rem', fontWeight: '600', color: 'var(--primary-hover)' }}>{rec.project_name || 'Unassigned'}</td>
+                                    <td style={{ padding: '1.2rem 1rem', color: 'white', fontWeight: 500 }}>{shiftDateStr}</td>
                                     <td style={{ padding: '1.2rem 1rem', opacity: 0.9 }}>
                                        {rec.scheduled_shift ? `${rec.scheduled_shift.start} - ${rec.scheduled_shift.end}` : 'N/A'}
                                     </td>
@@ -3384,6 +3440,39 @@ export default function ManagerDashboard() {
                                        <span style={{ fontSize: '0.8rem', background: rec.location_status === 'Corporate Network' ? 'rgba(168,85,247,0.3)' : 'rgba(59,130,246,0.3)', border: `1px solid ${rec.location_status === 'Corporate Network' ? '#a855f7' : '#3b82f6'}`, padding: '0.3rem 0.6rem', borderRadius: '12px', whiteSpace: 'nowrap' }}>
                                           {rec.location_status === 'Corporate Network' ? '🏢 Corporate' : '🏠 External'}
                                        </span>
+                                    </td>
+                                    <td style={{ padding: '1.2rem 1rem' }}>
+                                       {(rec.location_status || 'External Network') === 'Corporate Network' ? (
+                                          <span style={{ opacity: 0.6, fontSize: '0.85rem', fontStyle: 'italic' }}>Auto-Approved</span>
+                                       ) : (
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                                             {rec.external_approval_status === 'Approved' && (
+                                                <span style={{ color: '#10b981', fontWeight: 'bold', fontSize: '0.85rem' }}>🟢 Approved</span>
+                                             )}
+                                             {rec.external_approval_status === 'Rejected' && (
+                                                <span style={{ color: '#ef4444', fontWeight: 'bold', fontSize: '0.85rem' }}>🔴 Rejected</span>
+                                             )}
+                                             {(rec.external_approval_status === 'Pending' || !rec.external_approval_status) && (
+                                                <span style={{ color: '#f59e0b', fontWeight: 'bold', fontSize: '0.85rem' }}>🟡 Pending Approval</span>
+                                             )}
+                                             <div style={{ display: 'flex', gap: '0.3rem' }}>
+                                                <button 
+                                                   onClick={() => handleExternalApproval(rec.id, 'Approved')}
+                                                   className="glass-btn success"
+                                                   style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', borderRadius: '6px' }}
+                                                >
+                                                   Approve
+                                                </button>
+                                                <button 
+                                                   onClick={() => handleExternalApproval(rec.id, 'Rejected')}
+                                                   className="glass-btn danger"
+                                                   style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid #ef4444' }}
+                                                >
+                                                   Reject
+                                                </button>
+                                             </div>
+                                          </div>
+                                       )}
                                     </td>
                                     <td style={{ padding: '1.2rem 1rem', fontWeight: 800, color: rec.is_auto_checked_out ? '#f97316' : '#3b82f6' }}>
                                        {rec.duration}

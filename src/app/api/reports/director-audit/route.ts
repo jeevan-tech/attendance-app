@@ -42,12 +42,26 @@ export async function GET(request: Request) {
     }
 
     // Fetch all logs, excluding large base64 selfie blobs to avoid memory and transfer limits
+    let logs: any[] = [];
+    
     const resLogs = await supabase
       .from('logs')
-      .select('id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, CheckInTime, CheckOutTime, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping')
+      .select('id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, CheckInTime, CheckOutTime, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping, external_approval_status')
       .order('CheckInTime', { ascending: false });
-    if (resLogs.error) throw resLogs.error;
-    let logs = resLogs.data || [];
+      
+    if (resLogs.error && resLogs.error.message.includes('external_approval_status')) {
+      // Graceful fallback if database column does not exist yet
+      const fallbackRes = await supabase
+        .from('logs')
+        .select('id, UserEmail, EmployeeName, ManagerEmail, LocationStatus, CheckInTime, CheckOutTime, ValidShift, scheduled_shift, is_auto_checked_out, last_active_ping')
+        .order('CheckInTime', { ascending: false });
+        
+      if (fallbackRes.error) throw fallbackRes.error;
+      logs = fallbackRes.data || [];
+    } else {
+      if (resLogs.error) throw resLogs.error;
+      logs = resLogs.data || [];
+    }
 
     // If regular manager, filter logs to only their subordinates' emails
     if (!isSuperAdmin) {
@@ -144,7 +158,8 @@ export async function GET(request: Request) {
         actual_check_out: log.CheckOutTime,
         is_auto_checked_out: !!log.is_auto_checked_out,
         last_active_ping: log.last_active_ping || log.CheckInTime,
-        duration: durationStr
+        duration: durationStr,
+        external_approval_status: log.external_approval_status || ((log.LocationStatus || 'External Network') === 'Corporate Network' ? 'N/A' : 'Pending')
       };
     });
 
