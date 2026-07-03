@@ -3372,25 +3372,25 @@ export default function ManagerDashboard() {
             </div>
 
             {/* Table Container */}
-            <div className="glass-panel" style={{ padding: '1.5rem', overflowX: 'auto', maxHeight: '680px', overflowY: 'auto', borderRadius: '16px', boxShadow: '0 8px 32px 0 rgba(0,0,0,0.37)' }}>
+            <div className="glass-panel" style={{ padding: '1.5rem', overflowX: 'auto', borderRadius: '16px', boxShadow: '0 8px 32px 0 rgba(0,0,0,0.37)' }}>
                {auditLoading ? (
-                  <div style={{ padding: '3rem', textAlign: 'center', opacity: 0.7, fontWeight: 'bold', color: 'var(--primary-hover)' }}>Loading audit streams...</div>
+                  <div style={{ padding: '3rem', textAlign: 'center', opacity: 0.7, fontWeight: 'bold', color: 'var(--primary-hover)' }}>Loading audit logs...</div>
                ) : (
-                  <div style={{ minWidth: '1600px' }}>
+                  <div style={{ minWidth: '1350px' }}>
                      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                      <thead>
-                        <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', opacity: 0.8 }}>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Employee Name</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Project</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Date</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Shift Assigned</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Actual Check-In</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Actual Check-Out</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Auto-Out?</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Network Status</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Approval Status</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Audit Note</th>
-                           <th style={{ padding: '1.2rem 1rem', position: 'sticky', top: 0, zIndex: 10, background: '#130f30' }}>Actual Time Spent</th>
+                        <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.15)' }}>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Employee</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Project</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Date</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Shift</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Check-In</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Check-Out</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Auto-Out</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Network</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Approval</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Audit Note</th>
+                           <th style={{ padding: '0.8rem 0.6rem', fontSize: '0.85rem', fontWeight: 'bold', opacity: 0.9 }}>Duration</th>
                         </tr>
                      </thead>
                      <tbody>
@@ -3441,57 +3441,57 @@ export default function ManagerDashboard() {
                               }
 
                               return (
-                                 <tr key={rec.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', transition: 'background 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                                    <td style={{ padding: '1.2rem 1rem', fontWeight: 700, color: 'white' }}>{rec.employee_name}</td>
-                                    <td style={{ padding: '1.2rem 1rem', fontWeight: '600', color: 'var(--primary-hover)' }}>{rec.project_name || 'Unassigned'}</td>
-                                    <td style={{ padding: '1.2rem 1rem', color: 'white', fontWeight: 500 }}>{shiftDateStr}</td>
-                                    <td style={{ padding: '1.2rem 1rem', opacity: 0.9 }}>
+                                 <tr key={rec.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', transition: 'background 0.2s', fontSize: '0.85rem' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                                    <td style={{ padding: '0.8rem 0.6rem', fontWeight: 700, color: 'white' }}>{rec.employee_name}</td>
+                                    <td style={{ padding: '0.8rem 0.6rem', fontWeight: '600', color: 'var(--primary-hover)' }}>{rec.project_name || 'Unassigned'}</td>
+                                    <td style={{ padding: '0.8rem 0.6rem', color: 'white', fontWeight: 500 }}>{shiftDateStr}</td>
+                                    <td style={{ padding: '0.8rem 0.6rem', opacity: 0.9 }}>
                                        {rec.scheduled_shift ? `${rec.scheduled_shift.start} - ${rec.scheduled_shift.end}` : 'N/A'}
                                     </td>
-                                    <td style={{ padding: '1.2rem 1rem' }}>{checkInTime}</td>
-                                    <td style={{ padding: '1.2rem 1rem' }}>{checkOutTimeStr}</td>
-                                    <td style={{ padding: '1.2rem 1rem' }}>
+                                    <td style={{ padding: '0.8rem 0.6rem' }}>{checkInTime}</td>
+                                    <td style={{ padding: '0.8rem 0.6rem' }}>{checkOutTimeStr}</td>
+                                    <td style={{ padding: '0.8rem 0.6rem' }}>
                                        {rec.is_auto_checked_out ? (
-                                          <span style={{ color: '#10b981', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 800 }}>
+                                          <span style={{ color: '#10b981', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontWeight: 800 }}>
                                              🟢 Yes
                                           </span>
                                        ) : (
-                                          <span style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 800 }}>
+                                          <span style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontWeight: 800 }}>
                                              🔴 No
                                           </span>
                                        )}
                                     </td>
-                                    <td style={{ padding: '1.2rem 1rem' }}>
-                                       <span style={{ fontSize: '0.8rem', background: rec.location_status === 'Corporate Network' ? 'rgba(168,85,247,0.3)' : 'rgba(59,130,246,0.3)', border: `1px solid ${rec.location_status === 'Corporate Network' ? '#a855f7' : '#3b82f6'}`, padding: '0.3rem 0.6rem', borderRadius: '12px', whiteSpace: 'nowrap' }}>
+                                    <td style={{ padding: '0.8rem 0.6rem' }}>
+                                       <span style={{ fontSize: '0.75rem', background: rec.location_status === 'Corporate Network' ? 'rgba(168,85,247,0.3)' : 'rgba(59,130,246,0.3)', border: `1px solid ${rec.location_status === 'Corporate Network' ? '#a855f7' : '#3b82f6'}`, padding: '0.2rem 0.5rem', borderRadius: '10px', whiteSpace: 'nowrap' }}>
                                           {rec.location_status === 'Corporate Network' ? '🏢 Corporate' : '🏠 External'}
                                        </span>
                                     </td>
-                                    <td style={{ padding: '1.2rem 1rem' }}>
+                                    <td style={{ padding: '0.8rem 0.6rem' }}>
                                        {(rec.location_status || 'External Network') === 'Corporate Network' ? (
-                                          <span style={{ opacity: 0.6, fontSize: '0.85rem', fontStyle: 'italic' }}>Auto-Approved</span>
+                                          <span style={{ opacity: 0.6, fontSize: '0.8rem', fontStyle: 'italic' }}>Auto-Approved</span>
                                        ) : (
-                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                                              {rec.external_approval_status === 'Approved' && (
-                                                <span style={{ color: '#10b981', fontWeight: 'bold', fontSize: '0.85rem' }}>🟢 Approved</span>
+                                                <span style={{ color: '#10b981', fontWeight: 'bold', fontSize: '0.8rem' }}>🟢 Approved</span>
                                              )}
                                              {rec.external_approval_status === 'Rejected' && (
-                                                <span style={{ color: '#ef4444', fontWeight: 'bold', fontSize: '0.85rem' }}>🔴 Rejected</span>
+                                                <span style={{ color: '#ef4444', fontWeight: 'bold', fontSize: '0.8rem' }}>🔴 Rejected</span>
                                              )}
                                              {(rec.external_approval_status === 'Pending' || !rec.external_approval_status) && (
-                                                <span style={{ color: '#f59e0b', fontWeight: 'bold', fontSize: '0.85rem' }}>🟡 Pending Approval</span>
+                                                <span style={{ color: '#f59e0b', fontWeight: 'bold', fontSize: '0.8rem' }}>🟡 Pending</span>
                                              )}
-                                             <div style={{ display: 'flex', gap: '0.3rem' }}>
+                                             <div style={{ display: 'flex', gap: '0.25rem' }}>
                                                 <button 
                                                    onClick={() => handleExternalApproval(rec.id, 'Approved')}
                                                    className="glass-btn success"
-                                                   style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', borderRadius: '6px' }}
+                                                   style={{ padding: '0.15rem 0.4rem', fontSize: '0.7rem', borderRadius: '4px' }}
                                                 >
                                                    Approve
                                                 </button>
                                                 <button 
                                                    onClick={() => handleExternalApproval(rec.id, 'Rejected')}
                                                    className="glass-btn danger"
-                                                   style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid #ef4444' }}
+                                                   style={{ padding: '0.15rem 0.4rem', fontSize: '0.7rem', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid #ef4444' }}
                                                 >
                                                    Reject
                                                 </button>
@@ -3499,40 +3499,40 @@ export default function ManagerDashboard() {
                                           </div>
                                        )}
                                     </td>
-                                    <td style={{ padding: '1.2rem 1rem' }}>
+                                    <td style={{ padding: '0.8rem 0.6rem' }}>
                                        {editingAuditCommentId === rec.id ? (
-                                          <div style={{ display: 'flex', gap: '0.4rem', minWidth: '220px' }}>
+                                          <div style={{ display: 'flex', gap: '0.3rem', minWidth: '200px' }}>
                                              <input 
                                                 className="glass-input" 
-                                                style={{ padding: '0.3rem 0.5rem', fontSize: '0.85rem', flex: 1 }} 
+                                                style={{ padding: '0.2rem 0.4rem', fontSize: '0.8rem', flex: 1 }} 
                                                 value={auditCommentText} 
                                                 onChange={e => setAuditCommentText(e.target.value)} 
-                                                placeholder="Type remark..." 
+                                                placeholder="Remark..." 
                                              />
                                              <button 
                                                 onClick={() => saveAuditComment(rec.id, auditCommentText)} 
                                                 className="glass-btn success" 
-                                                style={{ padding: '0.3rem 0.7rem', fontSize: '0.8rem' }}
+                                                style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
                                              >
                                                 Save
                                              </button>
                                           </div>
                                        ) : (
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: '150px' }}>
-                                             <span style={{ fontSize: '0.85rem', fontStyle: 'italic', opacity: 0.8 }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: '140px' }}>
+                                             <span style={{ fontSize: '0.8rem', fontStyle: 'italic', opacity: 0.8 }}>
                                                 {rec.ManagerComment || 'No note'}
                                              </span>
                                              <button 
                                                 onClick={() => { setEditingAuditCommentId(rec.id); setAuditCommentText(rec.ManagerComment || ''); }} 
                                                 className="glass-btn" 
-                                                style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
+                                                style={{ padding: '0.15rem 0.35rem', fontSize: '0.7rem' }}
                                              >
                                                 ✏️
                                              </button>
                                           </div>
                                        )}
                                     </td>
-                                    <td style={{ padding: '1.2rem 1rem', fontWeight: 800, color: rec.is_auto_checked_out ? '#f97316' : '#3b82f6' }}>
+                                    <td style={{ padding: '0.8rem 0.6rem', fontWeight: 800, color: rec.is_auto_checked_out ? '#f97316' : '#3b82f6' }}>
                                        {rec.duration}
                                     </td>
                                  </tr>
