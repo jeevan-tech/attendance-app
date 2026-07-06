@@ -57,7 +57,22 @@ export async function GET(request: Request) {
         .order('CheckInTime', { ascending: false });
         
       if (fallbackRes.error) throw fallbackRes.error;
-      logs = fallbackRes.data || [];
+      
+      // Parse approval status from ManagerComment if database column doesn't exist
+      logs = (fallbackRes.data || []).map((log: any) => {
+        let status = (log.LocationStatus || 'External Network') === 'Corporate Network' ? 'N/A' : 'Pending';
+        let comment = log.ManagerComment || '';
+        const match = comment.match(/\[EXTERNAL_APPROVAL:\s*(Approved|Rejected)\]/);
+        if (match) {
+          status = match[1];
+          comment = comment.replace(/\[EXTERNAL_APPROVAL:\s*(Approved|Rejected)\]/, '').trim();
+        }
+        return {
+          ...log,
+          external_approval_status: status,
+          ManagerComment: comment
+        };
+      });
     } else {
       if (resLogs.error) throw resLogs.error;
       logs = resLogs.data || [];
