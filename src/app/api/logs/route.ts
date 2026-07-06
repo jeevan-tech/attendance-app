@@ -57,7 +57,22 @@ export async function GET(request: Request) {
         }
         const fallbackRes = await fallbackQuery;
         if (fallbackRes.error) throw fallbackRes.error;
-        logs = fallbackRes.data || [];
+        
+        // Parse approval status from ManagerComment if database column doesn't exist
+        logs = (fallbackRes.data || []).map((log: any) => {
+          let status = (log.LocationStatus || 'External Network') === 'Corporate Network' ? 'N/A' : 'Pending';
+          let comment = log.ManagerComment || '';
+          const match = comment.match(/\[EXTERNAL_APPROVAL:\s*(Approved|Rejected)\]/);
+          if (match) {
+            status = match[1];
+            comment = comment.replace(/\[EXTERNAL_APPROVAL:\s*(Approved|Rejected)\]/, '').trim();
+          }
+          return {
+            ...log,
+            external_approval_status: status,
+            ManagerComment: comment
+          };
+        });
       } else {
         throw logsRes.error;
       }
@@ -261,12 +276,52 @@ export async function PUT(request: Request) {
             .update(updateDoc)
             .eq('id', id);
             
-         if (updateError) throw updateError;
+         if (updateError) {
+            // Check if the error is due to missing external_approval_status column
+            if (type === 'EXTERNAL_APPROVAL' && updateError.message.includes('external_approval_status')) {
+               // Fallback: append the approval status to ManagerComment
+               const { data: currentLogs, error: fetchErr } = await supabase
+                  .from('logs')
+                  .select('ManagerComment')
+                  .eq('id', id);
+                  
+               if (fetchErr) throw fetchErr;
+               
+               const currentComment = currentLogs && currentLogs[0] ? currentLogs[0].ManagerComment || '' : '';
+               let cleanedComment = currentComment.replace(/\[EXTERNAL_APPROVAL:\s*(Approved|Rejected)\]/, '').trim();
+               const newComment = `${cleanedComment} [EXTERNAL_APPROVAL: ${payload.external_approval_status}]`.trim();
+               
+               const { error: fallbackUpdateError } = await supabase
+                  .from('logs')
+                  .update({ ManagerComment: newComment })
+                  .eq('id', id);
+                  
+               if (fallbackUpdateError) throw fallbackUpdateError;
+            } else {
+               throw updateError;
+            }
+         }
       }
       
       // Perform a clean query re-verifying the structural payload explicitly grabbing the row once again
       const { data: updatedLogs } = await supabase.from('logs').select('*').eq('id', id);
-      const finalLog = updatedLogs && updatedLogs.length > 0 ? updatedLogs[0] : log;
+      let finalLog = updatedLogs && updatedLogs.length > 0 ? updatedLogs[0] : log;
+
+      // Extract external_approval_status if missing from query result schema
+      if (finalLog && !('external_approval_status' in finalLog)) {
+         let status = (finalLog.LocationStatus || 'External Network') === 'Corporate Network' ? 'N/A' : 'Pending';
+         let comment = finalLog.ManagerComment || '';
+         const match = comment.match(/\[EXTERNAL_APPROVAL:\s*(Approved|Rejected)\]/);
+         if (match) {
+           status = match[1];
+           comment = comment.replace(/\[EXTERNAL_APPROVAL:\s*(Approved|Rejected)\]/, '').trim();
+         }
+         finalLog = {
+           ...finalLog,
+           external_approval_status: status,
+           ManagerComment: comment
+         };
+      }
 
       return NextResponse.json({ success: true, log: finalLog });
     } catch (error) {
